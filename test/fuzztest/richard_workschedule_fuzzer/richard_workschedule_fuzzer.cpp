@@ -79,6 +79,7 @@ constexpr int32_t MAX_OPERATION_COUNT = 8;
 constexpr int32_t DEFAULT_ALL_WORK_ID = -1;
 constexpr int32_t RUNNING_STATUS_USER_ID = 100;
 constexpr int32_t MAX_USER_ID_OFFSET = 5;
+constexpr uint32_t STANDBY_ALLOW_TYPE_WORK_SCHEDULER = 8;
 constexpr int32_t NETWORK_BEARER_CELLULAR = 0;
 constexpr int32_t NETWORK_BEARER_WIFI = 1;
 constexpr int32_t NETWORK_BEARER_BLUETOOTH = 2;
@@ -875,7 +876,7 @@ void TriggerStandbyObserver(const WorkServicePtr &service, WorkInfo workInfo, Fu
     service->standbyStateObserver_->OnDeviceIdleMode(false, true);
     service->standbyStateObserver_->OnAllowListChanged(
         workInfo.GetUid(), workInfo.GetBundleName(),
-        static_cast<uint32_t>(DevStandbyMgr::AllowType::WORK_SCHEDULER), reader.NextBool());
+        STANDBY_ALLOW_TYPE_WORK_SCHEDULER, reader.NextBool());
 }
 #endif
 
