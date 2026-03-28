@@ -32,7 +32,7 @@ enum class OperationKind : uint8_t {
     DUMP_COMMAND,
     LISTENER_TRIGGER,
     POLICY_MUTATION,
-    Count,
+    COUNT,
 };
 
 enum class ParcelCommandKind : uint8_t {
@@ -48,7 +48,7 @@ enum class ParcelCommandKind : uint8_t {
     RESUME_PAUSED_WORKS,
     SET_WORK_SCHEDULER_CONFIG,
     STOP_WORK_FOR_S_A,
-    Count,
+    COUNT,
 };
 
 enum class DirectCallKind : uint8_t {
@@ -58,7 +58,7 @@ enum class DirectCallKind : uint8_t {
     TRIGGER_WORK_IF_CONDITION_READY,
     CREATE_NODE_FILE,
     STOP_AND_CLEAR_WORKS_BY_UID,
-    Count,
+    COUNT,
 };
 
 enum class DumpOptionKind : uint8_t {
@@ -71,7 +71,7 @@ enum class DumpOptionKind : uint8_t {
     PAUSE_OR_RESUME,
     LOAD_SA,
     GET_WORKS,
-    Count,
+    COUNT,
 };
 
 enum class DumpEventKind : uint8_t {
@@ -79,7 +79,7 @@ enum class DumpEventKind : uint8_t {
     NETWORK,
     CHARGING,
     BATTERY_STATUS,
-    Count,
+    COUNT,
 };
 
 enum class DumpValueKind : uint8_t {
@@ -97,12 +97,12 @@ enum class DumpValueKind : uint8_t {
     BATTERY_LOW,
     RUNNING_PAUSE,
     RUNNING_RESUME,
-    Count,
+    COUNT,
 };
 
 enum class ConfigKeyKind : uint8_t {
     ACTIVE_GROUP_WHITELIST = 0,
-    Count,
+    COUNT,
 };
 
 enum class NameTokenKind : uint8_t {
@@ -119,7 +119,7 @@ enum class NameTokenKind : uint8_t {
     WHITELIST_GAMMA,
     DATA_SHARE_SUSPEND_SOURCES,
     NET_TYPE_PARAM,
-    Count,
+    COUNT,
 };
 
 enum class ConditionSeedKind : uint8_t {
@@ -132,7 +132,7 @@ enum class ConditionSeedKind : uint8_t {
     DEEP_IDLE,
     S_A,
     REPEAT,
-    Count,
+    COUNT,
 };
 
 enum class ListenerTriggerKind : uint8_t {
@@ -145,14 +145,14 @@ enum class ListenerTriggerKind : uint8_t {
     BACKGROUND_TASK,
     STANDBY,
     GROUP,
-    Count,
+    COUNT,
 };
 
 enum class PolicyMutationKind : uint8_t {
     ADD_AND_REMOVE = 0,
     RUNNING_QUERY,
     START_EVENT_REPORT,
-    Count,
+    COUNT,
 };
 
 enum class NetworkBearerKind : uint8_t {
@@ -162,7 +162,7 @@ enum class NetworkBearerKind : uint8_t {
     ETHERNET,
     WIFI_AWARE,
     INVALID,
-    Count,
+    COUNT,
 };
 
 class FuzzDataReader final {
@@ -197,7 +197,7 @@ public:
     Enum NextEnum(Enum defaultValue = static_cast<Enum>(0))
     {
         static_assert(std::is_enum_v<Enum>, "Enum type required");
-        constexpr size_t enumCount = static_cast<size_t>(Enum::Count);
+        constexpr size_t enumCount = static_cast<size_t>(Enum::COUNT);
         if (enumCount == 0) {
             return defaultValue;
         }

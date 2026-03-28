@@ -78,6 +78,13 @@ constexpr int32_t MIN_OPERATION_COUNT = 1;
 constexpr int32_t MAX_OPERATION_COUNT = 8;
 constexpr int32_t DEFAULT_ALL_WORK_ID = -1;
 constexpr int32_t RUNNING_STATUS_USER_ID = 100;
+constexpr int32_t MAX_USER_ID_OFFSET = 5;
+constexpr int32_t NETWORK_BEARER_CELLULAR = 0;
+constexpr int32_t NETWORK_BEARER_WIFI = 1;
+constexpr int32_t NETWORK_BEARER_BLUETOOTH = 2;
+constexpr int32_t NETWORK_BEARER_ETHERNET = 3;
+constexpr int32_t NETWORK_BEARER_WIFI_AWARE = 5;
+constexpr int32_t NETWORK_BEARER_INVALID = -1;
 const std::u16string WORK_SCHEDULER_STUB_TOKEN = u"ohos.workscheduler.iworkschedservice";
 
 struct SeededContext {
@@ -179,7 +186,7 @@ std::string GetNameToken(NameTokenKind kind)
             return "settings.power.suspend_sources";
         case NameTokenKind::NET_TYPE_PARAM:
             return "NetType";
-        case NameTokenKind::Count:
+        case NameTokenKind::COUNT:
             break;
     }
     return "token.default";
@@ -195,7 +202,7 @@ std::string GetConfigKey(ConfigKeyKind key)
     switch (key) {
         case ConfigKeyKind::ACTIVE_GROUP_WHITELIST:
             return "active_group_whitelist";
-        case ConfigKeyKind::Count:
+        case ConfigKeyKind::COUNT:
             break;
     }
     return "active_group_whitelist";
@@ -222,7 +229,7 @@ std::string GetDumpOption(DumpOptionKind option)
             return "-s";
         case DumpOptionKind::GET_WORKS:
             return "-g";
-        case DumpOptionKind::Count:
+        case DumpOptionKind::COUNT:
             break;
     }
     return "-a";
@@ -239,7 +246,7 @@ std::string GetDumpEvent(DumpEventKind event)
             return "charging";
         case DumpEventKind::BATTERY_STATUS:
             return "batteryStatus";
-        case DumpEventKind::Count:
+        case DumpEventKind::COUNT:
             break;
     }
     return "storage";
@@ -276,7 +283,7 @@ std::string GetDumpValue(DumpValueKind value)
             return "p";
         case DumpValueKind::RUNNING_RESUME:
             return "r";
-        case DumpValueKind::Count:
+        case DumpValueKind::COUNT:
             break;
     }
     return "invalid";
@@ -317,7 +324,7 @@ DumpValueKind PickDumpValue(DumpEventKind event, FuzzDataReader &reader)
             };
             return PickFromArray(values, reader);
         }
-        case DumpEventKind::Count:
+        case DumpEventKind::COUNT:
             break;
     }
     return DumpValueKind::STORAGE_INVALID;
@@ -347,21 +354,21 @@ int32_t GetNetworkBearerValue(NetworkBearerKind bearer)
 {
     switch (bearer) {
         case NetworkBearerKind::CELLULAR:
-            return 0;
+            return NETWORK_BEARER_CELLULAR;
         case NetworkBearerKind::WIFI:
-            return 1;
+            return NETWORK_BEARER_WIFI;
         case NetworkBearerKind::BLUETOOTH:
-            return 2;
+            return NETWORK_BEARER_BLUETOOTH;
         case NetworkBearerKind::ETHERNET:
-            return 3;
+            return NETWORK_BEARER_ETHERNET;
         case NetworkBearerKind::WIFI_AWARE:
-            return 5;
+            return NETWORK_BEARER_WIFI_AWARE;
         case NetworkBearerKind::INVALID:
-            return -1;
-        case NetworkBearerKind::Count:
+            return NETWORK_BEARER_INVALID;
+        case NetworkBearerKind::COUNT:
             break;
     }
-    return -1;
+    return NETWORK_BEARER_INVALID;
 }
 
 void ApplyConditionSeed(WorkInfo &workInfo, ConditionSeedKind conditionSeed, FuzzDataReader &reader)
@@ -398,7 +405,7 @@ void ApplyConditionSeed(WorkInfo &workInfo, ConditionSeedKind conditionSeed, Fuz
             workInfo.RequestPersisted(reader.NextBool());
             workInfo.SetEarliestStartTime(reader.NextInt32InRange(0, MAX_EARLIEST_START_TIME));
             break;
-        case ConditionSeedKind::Count:
+        case ConditionSeedKind::COUNT:
             break;
     }
 }
@@ -547,7 +554,7 @@ bool WriteRemoteRequestPayload(
                 parcel.WriteInt32(reader.NextInt32InRange(0, MAX_SOURCE_TYPE));
         case ParcelCommandKind::STOP_WORK_FOR_S_A:
             return parcel.WriteInt32(workInfo.GetSaId());
-        case ParcelCommandKind::Count:
+        case ParcelCommandKind::COUNT:
             break;
     }
     return false;
@@ -580,7 +587,7 @@ uint32_t GetRemoteRequestCode(ParcelCommandKind command)
             return static_cast<uint32_t>(IWorkSchedServiceIpcCode::COMMAND_SET_WORK_SCHEDULER_CONFIG);
         case ParcelCommandKind::STOP_WORK_FOR_S_A:
             return static_cast<uint32_t>(IWorkSchedServiceIpcCode::COMMAND_STOP_WORK_FOR_S_A);
-        case ParcelCommandKind::Count:
+        case ParcelCommandKind::COUNT:
             break;
     }
     return static_cast<uint32_t>(IWorkSchedServiceIpcCode::COMMAND_START_WORK);
@@ -637,7 +644,7 @@ void ExecuteDirectCall(
         case DirectCallKind::STOP_AND_CLEAR_WORKS_BY_UID:
             service->StopAndClearWorksByUid(workInfo.GetUid());
             break;
-        case DirectCallKind::Count:
+        case DirectCallKind::COUNT:
             break;
     }
 }
@@ -682,9 +689,10 @@ std::vector<std::string> BuildDumpArgs(DumpOptionKind option, WorkInfo workInfo,
             break;
         case DumpOptionKind::GET_WORKS:
             args.emplace_back(std::to_string(workInfo.GetUid()));
-            args.emplace_back(reader.NextBool() ? std::to_string(workInfo.GetWorkId()) : std::to_string(DEFAULT_ALL_WORK_ID));
+            args.emplace_back(
+                reader.NextBool() ? std::to_string(workInfo.GetWorkId()) : std::to_string(DEFAULT_ALL_WORK_ID));
             break;
-        case DumpOptionKind::Count:
+        case DumpOptionKind::COUNT:
             break;
     }
     return args;
@@ -931,7 +939,7 @@ void ExecuteListenerTrigger(
             TriggerGroupObserver(service, workInfo, reader);
 #endif
             break;
-        case ListenerTriggerKind::Count:
+        case ListenerTriggerKind::COUNT:
             break;
     }
 }
@@ -945,7 +953,7 @@ void ExecutePolicyMutation(
     WorkInfo mutableWork = workInfo;
     auto workStatus = std::make_shared<WorkStatus>(mutableWork, mutableWork.GetUid());
     workStatus->MarkStatus(reader.NextBool() ? WorkStatus::Status::RUNNING : WorkStatus::Status::WAIT_CONDITION);
-    workStatus->userId_ = RUNNING_STATUS_USER_ID + reader.NextInt32InRange(0, 5);
+    workStatus->userId_ = RUNNING_STATUS_USER_ID + reader.NextInt32InRange(0, MAX_USER_ID_OFFSET);
 
     switch (mutation) {
         case PolicyMutationKind::ADD_AND_REMOVE:
@@ -970,7 +978,7 @@ void ExecutePolicyMutation(
                 service->workPolicyManager_->workConnManager_->WriteStartWorkEvent(workStatus);
             }
             break;
-        case PolicyMutationKind::Count:
+        case PolicyMutationKind::COUNT:
             break;
     }
 }
@@ -1026,7 +1034,7 @@ bool DoSomethingInterestingWithMyAPI(const uint8_t* data, size_t size)
             case OperationKind::POLICY_MUTATION:
                 ExecutePolicyMutation(service, reader.NextEnum<PolicyMutationKind>(), workInfo, reader);
                 break;
-            case OperationKind::Count:
+            case OperationKind::COUNT:
                 break;
         }
     }
