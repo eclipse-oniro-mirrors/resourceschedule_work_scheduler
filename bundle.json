@@ -89,7 +89,8 @@
           }
         ],
         "test": [
-          "//foundation/resourceschedule/work_scheduler:test_work_scheduler_all"
+          "//foundation/resourceschedule/work_scheduler:test_work_scheduler_all",
+          "//foundation/resourceschedule/work_scheduler/test/fuzztest/LXJWorkscheduler_fuzzer:fuzztest"
         ]
       },
       "hisysevent_config": [
