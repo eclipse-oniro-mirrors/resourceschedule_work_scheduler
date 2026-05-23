@@ -47,6 +47,7 @@ namespace WorkScheduler {
                 workInfo.ParseFromJson(jsonValue);
             }
         } catch (...) {
+            // Ignore exceptions: fuzzing tests intentionally provide malformed input
         }
     }
 
@@ -59,6 +60,7 @@ namespace WorkScheduler {
                 workInfo.ParseElementFromJson(jsonValue);
             }
         } catch (...) {
+            // Ignore exceptions: fuzzing tests intentionally provide malformed input
         }
     }
 
