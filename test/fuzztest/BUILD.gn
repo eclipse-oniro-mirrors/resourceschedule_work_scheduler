@@ -16,16 +16,21 @@ group("fuzztest") {
   deps = []
   deps += [
     # deps file
+    "workinfojsonparse_fuzzer:fuzztest",
+    "workinfoparcel_fuzzer:fuzztest",
     "workschedulergetallrunningworks_fuzzer:fuzztest",
     "workschedulergetworkstatus_fuzzer:fuzztest",
     "workschedulerislastworktimeout_fuzzer:fuzztest",
     "workschedulerobtainallworks_fuzzer:fuzztest",
+    "workschedulerobtainworksbyuid_fuzzer:fuzztest",
     "workschedulerpauserunningworks_fuzzer:fuzztest",
     "workschedulerresumepausedworks_fuzzer:fuzztest",
     "workschedulersetworkschedulerconfig_fuzzer:fuzztest",
     "workschedulerstartwork_fuzzer:fuzztest",
+    "workschedulerstartworkforinner_fuzzer:fuzztest",
     "workschedulerstopandcancelwork_fuzzer:fuzztest",
     "workschedulerstopandclearworks_fuzzer:fuzztest",
     "workschedulerstopwork_fuzzer:fuzztest",
+    "workschedulerstopworkforinner_fuzzer:fuzztest",
   ]
 }
