@@ -41,26 +41,18 @@ namespace WorkScheduler {
     void TestParseFromJson(const std::string& jsonStr)
     {
         WorkInfo workInfo;
-        try {
-            nlohmann::json jsonValue = nlohmann::json::parse(jsonStr, nullptr, false);
-            if (!jsonValue.is_discarded()) {
-                workInfo.ParseFromJson(jsonValue);
-            }
-        } catch (...) {
-            // Ignore exceptions: fuzzing tests intentionally provide malformed input
+        nlohmann::json jsonValue = nlohmann::json::parse(jsonStr, nullptr, false);
+        if (!jsonValue.is_discarded()) {
+            workInfo.ParseFromJson(jsonValue);
         }
     }
 
     void TestParseElementFromJson(const std::string& jsonStr)
     {
         WorkInfo workInfo;
-        try {
-            nlohmann::json jsonValue = nlohmann::json::parse(jsonStr, nullptr, false);
-            if (!jsonValue.is_discarded()) {
-                workInfo.ParseElementFromJson(jsonValue);
-            }
-        } catch (...) {
-            // Ignore exceptions: fuzzing tests intentionally provide malformed input
+        nlohmann::json jsonValue = nlohmann::json::parse(jsonStr, nullptr, false);
+        if (!jsonValue.is_discarded()) {
+            workInfo.ParseElementFromJson(jsonValue);
         }
     }
 
