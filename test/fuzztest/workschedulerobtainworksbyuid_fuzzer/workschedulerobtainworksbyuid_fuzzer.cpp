@@ -52,7 +52,7 @@ namespace WorkScheduler {
         MessageOption option;
         workSchedulerService_ = DelayedSingleton<WorkSchedulerService>::GetInstance();
         uint32_t code = static_cast<int32_t>(
-            IWorkSchedServiceIpcCode::COMMAND_OBTAIN_WORKS_BY_UID_AND_WORKID_FOR_INNER);
+            IWorkSchedServiceIpcCode::COMMAND_OBTAIN_WORKS_BY_UID_AND_WORK_ID_FOR_INNER);
 
         workSchedulerService_->OnStart();
         workSchedulerService_->InitBgTaskSubscriber();
