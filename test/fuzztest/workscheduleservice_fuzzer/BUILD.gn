@@ -68,9 +68,9 @@ ohos_fuzztest("WorkScheduleServiceFuzzTest") {
     "hilog:libhilog",
     "hisysevent:libhisysevent",
     "ipc:ipc_single",
-    "resource_management:global_resmgr",
     "safwk:system_ability_fwk",
     "samgr:samgr_proxy",
+    "sqlite:sqlite",
   ]
   defines = []
   if (bundle_active_enable) {
