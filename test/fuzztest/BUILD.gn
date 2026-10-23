@@ -33,5 +33,6 @@ group("fuzztest") {
     "backgroundloadergettaskinfo_fuzzer:fuzztest",
     "workschedulersetexecfrequency_fuzzer:fuzztest",
     "workschedulerresetexecfrequency_fuzzer:fuzztest",
+    "richard_workschedule_fuzzer:fuzztest",
   ]
 }
