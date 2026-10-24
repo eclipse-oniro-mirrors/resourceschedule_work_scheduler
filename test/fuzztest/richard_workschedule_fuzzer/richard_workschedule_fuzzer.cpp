@@ -454,7 +454,6 @@ bool EnsureManagerState(const WorkServicePtr &service)
     if (!service->ready_.load()) {
         service->OnStart();
     }
-    service->InitBgTaskSubscriber();
     service->ready_ = true;
     service->checkBundle_ = false;
     if (service->workQueueManager_ == nullptr) {
