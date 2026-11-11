@@ -25,6 +25,7 @@
 
 #include "workscheduler_srv_client.h"
 #include "work_info.h"
+#include "sa_work_info.h"
 #include "work_condition.h"
 
 namespace OHOS {
@@ -122,7 +123,11 @@ bool DoSomethingInterestingWithMyAPI(const uint8_t* data, size_t size)
     (void)client.SetWorkSchedulerConfig(configData, sourceType);
 
     int32_t saId = FuzzInt32(data, size, sizeof(int32_t) * OFFSET_SA_ID);
-    (void)client.StopWorkForSA(saId);
+    SaWorkInfo saWorkInfo;
+    saWorkInfo.RefreshSaId(saId);
+    bool saNeedCancel = (size > BYTE_CHECK_INDEX_1) && ((data[BYTE_CHECK_INDEX_1] & 2) != 0);
+    bool saWorkDone = (size > BYTE_CHECK_INDEX_1) && ((data[BYTE_CHECK_INDEX_1] & 4) != 0);
+    (void)client.StopWorkForSA(saWorkInfo, saNeedCancel, saWorkDone);
 
     return true;
 }

@@ -92,6 +92,9 @@ ChargerListener::~ChargerListener()
 
 bool ChargerListener::Start()
 {
+    if (commonEventSubscriber != nullptr) {
+        return true;
+    }
     WS_HILOGI("Charger listener start");
     this->commonEventSubscriber = CreateChargerEventSubscriber(*this);
     return EventFwk::CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);

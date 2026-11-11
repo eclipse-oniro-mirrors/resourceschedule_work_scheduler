@@ -79,6 +79,9 @@ AppDataClearListener::~AppDataClearListener()
 
 bool AppDataClearListener::Start()
 {
+    if (commonEventSubscriber != nullptr) {
+        return true;
+    }
     this->commonEventSubscriber = CreateAppDataClearSubscriber(*this);
     return CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);
 }

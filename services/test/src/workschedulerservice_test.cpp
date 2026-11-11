@@ -207,7 +207,8 @@ class MyWorkSchedulerService : public WorkSchedServiceStub {
     int32_t PauseRunningWorks(int32_t uid) {return 0; }
     int32_t ResumePausedWorks(int32_t uid) {return 0; }
     int32_t SetWorkSchedulerConfig(const std::string &configData, int32_t sourceType) { return 0; }
-    int32_t StopWorkForSA(int32_t saId) { return 0; }
+    int32_t StartWorkForSA(const SaWorkInfo& workInfo) { return 0; }
+    int32_t StopWorkForSA(const SaWorkInfo& workInfo, bool needCancel, bool workDone) { return 0; }
     int32_t StartWorkForInner(const WorkInfo& workInfo) { return 0; }
     int32_t StopWorkForInner(const WorkInfo& workInfo, bool needCancel) { return 0; }
     int32_t RegisterTask(const BackgroundLoaderTaskInfo& taskInfo)  { return 0; }

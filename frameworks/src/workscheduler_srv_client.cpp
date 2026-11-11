@@ -275,15 +275,26 @@ ErrCode WorkSchedulerSrvClient::SetWorkSchedulerConfig(const std::string &config
     return iWorkSchedService_->SetWorkSchedulerConfig(configData, sourceType);
 }
 
-ErrCode WorkSchedulerSrvClient::StopWorkForSA(int32_t saId)
+ErrCode WorkSchedulerSrvClient::StartWorkForSA(const SaWorkInfo& workInfo)
 {
-    WS_HILOGD("Stop SA");
+    WS_HILOGD("Start work for SA");
     std::lock_guard<std::mutex> lock(mutex_);
     ErrCode code = Connect();
     if (code != ERR_OK) {
         return code;
     }
-    return iWorkSchedService_->StopWorkForSA(saId);
+    return iWorkSchedService_->StartWorkForSA(workInfo);
+}
+
+ErrCode WorkSchedulerSrvClient::StopWorkForSA(const SaWorkInfo& workInfo, bool needCancel, bool workDone)
+{
+    WS_HILOGD("Stop work for SA");
+    std::lock_guard<std::mutex> lock(mutex_);
+    ErrCode code = Connect();
+    if (code != ERR_OK) {
+        return code;
+    }
+    return iWorkSchedService_->StopWorkForSA(workInfo, needCancel, workDone);
 }
 
 ErrCode WorkSchedulerSrvClient::RegisterTask(BackgroundLoaderTaskInfo& taskInfo)

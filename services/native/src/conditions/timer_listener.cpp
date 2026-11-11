@@ -35,6 +35,9 @@ void TimerListener::OnConditionChanged(WorkCondition::Type conditionType,
 
 bool TimerListener::Start()
 {
+    if (timerId_ > 0) {
+        return true;
+    }
     if (workQueueManager_ == nullptr) {
         WS_HILOGE("workQueueManager_ is null");
         return false;

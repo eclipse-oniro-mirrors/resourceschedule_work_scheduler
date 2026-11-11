@@ -14,6 +14,7 @@
  */
 
 sequenceable work_info..OHOS.WorkScheduler.WorkInfo;
+sequenceable sa_work_info..OHOS.WorkScheduler.SaWorkInfo;
 sequenceable background_loader_task_info..OHOS.WorkScheduler.BackgroundLoaderTaskInfo;
 sequenceable frequency_info..OHOS.WorkScheduler.FrequencyInfo;
 interface OHOS.WorkScheduler.IWorkSchedService {
@@ -31,7 +32,8 @@ interface OHOS.WorkScheduler.IWorkSchedService {
     void PauseRunningWorks([in] int uid);
     void ResumePausedWorks([in] int uid);
     void SetWorkSchedulerConfig([in] String configData, [in] int sourceType);
-    void StopWorkForSA([in] int saId);
+    void StartWorkForSA([in] SaWorkInfo workInfo);
+    void StopWorkForSA([in] SaWorkInfo workInfo, [in] boolean needCancel, [in] boolean workDone);
     void RegisterTask([in] BackgroundLoaderTaskInfo taskInfo);
     void UnregisterTask([in] BackgroundLoaderTaskInfo taskInfo);
     void FinishTask([in] BackgroundLoaderTaskInfo taskInfo);

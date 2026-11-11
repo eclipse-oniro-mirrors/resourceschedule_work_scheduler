@@ -16,6 +16,7 @@
 #define FOUNDATION_RESOURCESCHEDULE_WORKSCHEDULER_WORK_CONDITION_H
 
 #include <ctime>
+#include <string>
 
 namespace OHOS {
 namespace WorkScheduler {
