@@ -263,7 +263,9 @@ bool WorkPolicyManager::StopAndClearWorks(int32_t uid)
             return false;
         }
         for (auto it : queue->GetWorkList()) {
-            workConnManager_->StopWork(it, false);
+            if (workConnManager_->StopWork(it, false) && it->GetStatus() == WorkStatus::Status::RUNNING) {
+                it->StopHighPerfTimer(GetAllRunningWorkStatus());
+            }
             it->MarkStatus(WorkStatus::Status::REMOVED);
             RemoveFromReadyQueue(it);
         }
@@ -831,6 +833,7 @@ void WorkPolicyManager::TriggerIdeWork()
         watchdogTime_.store(g_lastWatchdogTime);
         AddWatchdogForWork(topWork);
         watchdogTime_.store(time);
+        topWork->StartHighPerfTimer();
     } else {
         WS_HILOGE("TriggerIdeWork error");
         topWork->MarkStatus(WorkStatus::Status::WAIT_CONDITION);
