@@ -41,6 +41,7 @@
           "device_standby",
           "device_usage_statistics",
           "access_token",
+          "audio_framework",
           "netmanager_base",
           "time_service",
           "init",
@@ -52,7 +53,12 @@
           "power_manager",
           "resource_schedule_service",
           "runtime_core",
-          "ets_frontend"
+          "sqlite",
+          "ets_frontend",
+          "taihe_ffi_gen",
+          "node",
+          "libuv",
+          "bounds_checking_function"
         ]
       },
       "build": {
@@ -90,6 +96,10 @@
         ],
         "test": [
           "//foundation/resourceschedule/work_scheduler:test_work_scheduler_all",
+          "//foundation/resourceschedule/work_scheduler/test/fuzztest/workinfomarshalling_fuzzer:fuzztest",
+          "//foundation/resourceschedule/work_scheduler/test/fuzztest/workqueuecondition_fuzzer:fuzztest",
+          "//foundation/resourceschedule/work_scheduler/test/fuzztest/workstatuscondition_fuzzer:fuzztest",
+          "//foundation/resourceschedule/work_scheduler/test/fuzztest/workcjparam_fuzzer:fuzztest",
           "//foundation/resourceschedule/work_scheduler/test/fuzztest/LXJWorkscheduler_fuzzer:fuzztest"
         ]
       },
