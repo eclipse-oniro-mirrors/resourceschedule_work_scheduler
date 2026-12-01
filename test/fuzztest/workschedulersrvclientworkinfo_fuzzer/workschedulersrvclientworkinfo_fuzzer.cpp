@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-#include "LXJWorkscheduler_fuzzer.h"
+#include "workschedulersrvclientworkinfo_fuzzer.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -109,15 +109,20 @@ WorkInfo ConsumeWorkInfo(const uint8_t *data, size_t size, size_t &pos)
 {
     WorkInfo workInfo;
     workInfo.SetWorkId(ConsumeInt32InRange(data, size, pos, MIN_WORK_ID, MAX_WORK_ID));
-    workInfo.SetElement(ConsumeString(data, size, pos), ConsumeString(data, size, pos));
+    std::string bundleName = ConsumeString(data, size, pos);
+    std::string abilityName = ConsumeString(data, size, pos);
+    workInfo.SetElement(bundleName, abilityName);
     workInfo.RequestPersisted((ConsumeByte(data, size, pos) & 1U) != 0);
     workInfo.RequestNetworkType(ConsumeNetwork(data, size, pos));
-    workInfo.RequestChargerType((ConsumeByte(data, size, pos) & 1U) != 0, ConsumeCharger(data, size, pos));
+    bool isCharging = (ConsumeByte(data, size, pos) & 1U) != 0;
+    WorkCondition::Charger charger = ConsumeCharger(data, size, pos);
+    workInfo.RequestChargerType(isCharging, charger);
     workInfo.RequestBatteryLevel(ConsumeInt32InRange(data, size, pos, MIN_BATTERY_LEVEL, MAX_BATTERY_LEVEL));
     workInfo.RequestBatteryStatus(ConsumeBatteryStatus(data, size, pos));
     workInfo.RequestStorageLevel(ConsumeStorage(data, size, pos));
-    workInfo.RequestRepeatCycle(ConsumeUint32(data, size, pos) % (MAX_INTERVAL_MS + 1),
-        ConsumeInt32InRange(data, size, pos, -1, MAX_CYCLE_COUNT));
+    uint32_t timeInterval = ConsumeUint32(data, size, pos) % (MAX_INTERVAL_MS + 1);
+    int32_t cycleCount = ConsumeInt32InRange(data, size, pos, -1, MAX_CYCLE_COUNT);
+    workInfo.RequestRepeatCycle(timeInterval, cycleCount);
     workInfo.RequestBaseTime(static_cast<time_t>(ConsumeInt32(data, size, pos)));
     workInfo.RequestDeepIdle((ConsumeByte(data, size, pos) & 1U) != 0);
     workInfo.RefreshUid(ConsumeInt32InRange(data, size, pos, MIN_UID, MAX_UID));

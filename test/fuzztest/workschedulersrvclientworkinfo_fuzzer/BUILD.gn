@@ -1,4 +1,4 @@
-# Copyright (c) 2021 Huawei Device Co., Ltd.
+# Copyright (c) 2026 Huawei Device Co., Ltd.
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 # You may obtain a copy of the License at
@@ -12,16 +12,16 @@
 # limitations under the License.
 
 #####################hydra-fuzz###################
-import("../../../workscheduler.gni")
 import("//build/config/features.gni")
 import("//build/test.gni")
+import("//foundation/resourceschedule/work_scheduler/workscheduler.gni")
+module_output_path = "work_scheduler/work_scheduler"
 
 ##############################fuzztest##########################################
-ohos_fuzztest("LXJWorkschedulerFuzzTest") {
-  module_out_path = "work_scheduler/work_scheduler"
-
+ohos_fuzztest("WorkSchedulerSrvClientWorkInfoFuzzTest") {
+  module_out_path = module_output_path
   fuzz_config_file =
-      "${worksched_test_path}/fuzztest/LXJWorkscheduler_fuzzer"
+      "${worksched_test_path}/fuzztest/workschedulersrvclientworkinfo_fuzzer"
 
   include_dirs = [
     "${worksched_frameworks_path}/include",
@@ -34,9 +34,7 @@ ohos_fuzztest("LXJWorkschedulerFuzzTest") {
     "-fno-omit-frame-pointer",
   ]
 
-  sources = [
-    "LXJWorkscheduler_fuzzer.cpp",
-  ]
+  sources = [ "workschedulersrvclientworkinfo_fuzzer.cpp" ]
 
   deps = [
     "${worksched_frameworks_path}:workschedclient",
@@ -49,14 +47,13 @@ ohos_fuzztest("LXJWorkschedulerFuzzTest") {
     "ipc:ipc_single",
     "samgr:samgr_proxy",
   ]
+
+  resource_config_file = "${worksched_test_path}/resource/ohos_test.xml"
 }
+
 ###############################################################################
 group("fuzztest") {
   testonly = true
-  deps = []
-  deps += [
-    # deps file
-    ":LXJWorkschedulerFuzzTest",
-  ]
+  deps = [ ":WorkSchedulerSrvClientWorkInfoFuzzTest" ]
 }
 ###############################################################################
