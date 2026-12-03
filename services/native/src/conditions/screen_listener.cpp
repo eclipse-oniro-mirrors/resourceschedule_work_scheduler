@@ -33,6 +33,21 @@
 
 namespace OHOS {
 namespace WorkScheduler {
+
+static bool IsScreenOnOrUnlocked(const std::string &action)
+{
+#ifdef CAR_PLATFORM
+    if (action == EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_ON) {
+        return true;
+    }
+#else
+    if (action == EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_UNLOCKED) {
+        return true;
+    }
+#endif
+    return false;
+}
+
 ScreenEventSubscriber::ScreenEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
     ScreenListener &listener) : EventFwk::CommonEventSubscriber(subscribeInfo), listener_(listener) {}
 
@@ -45,7 +60,7 @@ void ScreenEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &data
         WS_HILOGE("event handler is null");
         return;
     }
-    if (action == EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_UNLOCKED) {
+    if (IsScreenOnOrUnlocked(action)) {
         if (DelayedSingleton<DataManager>::GetInstance()->GetDeepIdle()) {
             DelayedSingleton<DataManager>::GetInstance()->SetDeepIdle(false);
             WorkSchedUtil::HiSysEventStateChanged({"DEEP_IDLE", 0});
@@ -63,7 +78,7 @@ void ScreenEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &data
             if (ret != ERR_OK) {
                 WS_HILOGE("stop work after unlocking failed, error code:%{public}d.", ret);
             } else {
-                WS_HILOGI("stop work after unlocking successed.");
+                WS_HILOGD("stop work after unlocking successed.");
             }
         };
         eventHandler->PostTask(task);
@@ -88,6 +103,9 @@ std::shared_ptr<EventFwk::CommonEventSubscriber> CreateScreenEventSubscriber(Scr
 {
     EventFwk::MatchingSkills skill = EventFwk::MatchingSkills();
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_UNLOCKED);
+#ifdef CAR_PLATFORM
+    skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_ON);
+#endif
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_OFF);
     EventFwk::CommonEventSubscribeInfo info(skill);
     return std::make_shared<ScreenEventSubscriber>(info, listener);
@@ -107,7 +125,7 @@ bool ScreenListener::Start()
             saIdTimeInfoMap_[entry.first] = SaTimerInfo(entry.second.first, entry.second.second);
         }
     }
-    saIdTimeInfoMap_[DEFAULT_SA_ID] = SaTimerInfo(MIN_DEEP_IDLE_SCREEN_OFF_TIME_MIN, 0);
+    saIdTimeInfoMap_[DEFAULT_SA_ID] = SaTimerInfo(g_deepIdleScreenOffTimeMin.load(), 0);
     this->commonEventSubscriber = CreateScreenEventSubscriber(*this);
     return EventFwk::CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);
 }
@@ -140,7 +158,7 @@ void ScreenListener::StartTimer()
 {
     for (auto &entry : saIdTimeInfoMap_) {
         if (entry.second.timerId_ != 0) {
-            WS_HILOGW("SA %{public}d timer already exists", entry.first);
+            WS_HILOGD("SA %{public}d timer already exists", entry.first);
             continue;
         }
         if (service_ == nullptr) {
@@ -149,10 +167,10 @@ void ScreenListener::StartTimer()
         }
         if (entry.first != DEFAULT_SA_ID && !service_->NeedCreateTimer(entry.first,
             entry.second.uid_, entry.second.time_)) {
-            WS_HILOGW("SA %{public}d don't need create timer, time is %{public}d", entry.first, entry.second.time_);
+            WS_HILOGD("SA %{public}d don't need create timer, time is %{public}d", entry.first, entry.second.time_);
             continue;
         }
-        WS_HILOGI("SA %{public}d start timer with time %{public}d", entry.first, entry.second.time_);
+        WS_HILOGD("SA %{public}d start timer with time %{public}d", entry.first, entry.second.time_);
         auto timerInfo = std::make_shared<TimerInfo>();
         uint32_t type = static_cast<uint32_t>(timerInfo->TIMER_TYPE_EXACT) |
             static_cast<uint32_t>(timerInfo->TIMER_TYPE_REALTIME);
@@ -188,7 +206,7 @@ void ScreenListener::StopTimer()
             MiscServices::TimeServiceClient::GetInstance()->StopTimer(entry.second.timerId_) &&
             MiscServices::TimeServiceClient::GetInstance()->DestroyTimer(entry.second.timerId_)) {
             entry.second.timerId_ = 0;
-            WS_HILOGI("SA %{public}d deep idle timer stop success", entry.first);
+            WS_HILOGD("SA %{public}d deep idle timer stop success", entry.first);
         }
     }
 }

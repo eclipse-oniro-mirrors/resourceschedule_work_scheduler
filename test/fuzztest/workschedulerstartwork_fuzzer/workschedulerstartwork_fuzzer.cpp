@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -291,6 +291,12 @@ namespace WorkScheduler {
         data.SetWant(want);
         screenListener.commonEventSubscriber->OnReceiveEvent(data);
 
+#ifdef CAR_PLATFORM
+        want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_ON);
+        data.SetWant(want);
+        screenListener.commonEventSubscriber->OnReceiveEvent(data);
+#endif
+
         want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_BATTERY_CHANGED);
         data.SetWant(want);
         screenListener.commonEventSubscriber->OnReceiveEvent(data);
@@ -447,7 +453,7 @@ namespace WorkScheduler {
         uint32_t code = static_cast<int32_t>(IWorkSchedServiceIpcCode::COMMAND_START_WORK);
         
         workSchedulerService_->OnStart();
-        workSchedulerService_->InitBgTaskSubscriber();
+        workSchedulerService_->InitWorkSchedPluginMgr();
         if (!workSchedulerService_->ready_) {
             workSchedulerService_->ready_ = true;
         }

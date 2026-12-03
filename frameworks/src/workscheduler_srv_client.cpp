@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022-2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -20,7 +20,9 @@
 #include <system_ability_definition.h>
 
 #include "work_sched_errors.h"
+#include "background_loader/background_loader_errors.h"
 #include "work_sched_hilog.h"
+#include "background_loader_task_info.h"
 
 namespace OHOS {
 namespace WorkScheduler {
@@ -28,7 +30,7 @@ WorkSchedulerSrvClient::WorkSchedulerSrvClient() {}
 
 WorkSchedulerSrvClient::~WorkSchedulerSrvClient() {}
 
-ErrCode WorkSchedulerSrvClient::Connect()
+ErrCode WorkSchedulerSrvClient::Connect(int32_t errCode)
 {
     if (iWorkSchedService_ != nullptr) {
         return ERR_OK;
@@ -36,21 +38,21 @@ ErrCode WorkSchedulerSrvClient::Connect()
     sptr<ISystemAbilityManager> sam = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
     if (sam == nullptr) {
         WS_HILOGE("GetSystemAbilityManager failed!");
-        return E_CLIENT_CONNECT_SERVICE_FAILED;
+        return errCode;
     }
     sptr<IRemoteObject> remoteObject_ = sam->CheckSystemAbility(WORK_SCHEDULE_SERVICE_ID);
     if (remoteObject_ == nullptr) {
         WS_HILOGE("GetSystemAbility failed!");
-        return E_CLIENT_CONNECT_SERVICE_FAILED;
+        return errCode;
     }
     deathRecipient_ = sptr<IRemoteObject::DeathRecipient>(new WorkSchedulerDeathRecipient(*this));
     if (deathRecipient_ == nullptr) {
         WS_HILOGE("Failed to create WorkScheduelrDeathRecipient!");
-        return E_CLIENT_CONNECT_SERVICE_FAILED;
+        return errCode;
     }
     if ((remoteObject_->IsProxyObject()) && (!remoteObject_->AddDeathRecipient(deathRecipient_))) {
         WS_HILOGE("Add death recipient to WorkSchedulerService failed!");
-        return E_CLIENT_CONNECT_SERVICE_FAILED;
+        return errCode;
     }
     iWorkSchedService_ = iface_cast<IWorkSchedService>(remoteObject_);
     WS_HILOGD("Connecting WorkSchedService success.");
@@ -282,6 +284,72 @@ ErrCode WorkSchedulerSrvClient::StopWorkForSA(int32_t saId)
         return code;
     }
     return iWorkSchedService_->StopWorkForSA(saId);
+}
+
+ErrCode WorkSchedulerSrvClient::RegisterTask(BackgroundLoaderTaskInfo& taskInfo)
+{
+    WS_HILOGD("Register background_loader task");
+    std::lock_guard<std::mutex> lock(mutex_);
+    ErrCode code = Connect(BackgroundLoader::E_SYSTEM_SERVICE_NOT_READY);
+    if (code != ERR_OK) {
+        return code;
+    }
+    return iWorkSchedService_->RegisterTask(taskInfo);
+}
+
+ErrCode WorkSchedulerSrvClient::UnregisterTask(BackgroundLoaderTaskInfo& taskInfo)
+{
+    WS_HILOGD("Unregister background_loader task");
+    std::lock_guard<std::mutex> lock(mutex_);
+    ErrCode code = Connect(BackgroundLoader::E_SYSTEM_SERVICE_NOT_READY);
+    if (code != ERR_OK) {
+        return code;
+    }
+    return iWorkSchedService_->UnregisterTask(taskInfo);
+}
+
+ErrCode WorkSchedulerSrvClient::FinishTask(BackgroundLoaderTaskInfo& taskInfo)
+{
+    WS_HILOGD("Finish background_loader task");
+    std::lock_guard<std::mutex> lock(mutex_);
+    ErrCode code = Connect(BackgroundLoader::E_SYSTEM_SERVICE_NOT_READY);
+    if (code != ERR_OK) {
+        return code;
+    }
+    return iWorkSchedService_->FinishTask(taskInfo);
+}
+
+ErrCode WorkSchedulerSrvClient::GetTaskInfo(int32_t taskId, BackgroundLoaderTaskInfo& taskInfo)
+{
+    WS_HILOGD("Get background_loader task info");
+    std::lock_guard<std::mutex> lock(mutex_);
+    ErrCode code = Connect(BackgroundLoader::E_SYSTEM_SERVICE_NOT_READY);
+    if (code != ERR_OK) {
+        return code;
+    }
+    return iWorkSchedService_->GetTaskInfo(taskId, taskInfo);
+}
+
+ErrCode WorkSchedulerSrvClient::SetExecFrequency(const FrequencyInfo& frequencyInfo)
+{
+    WS_HILOGD("Set exec frequency");
+    std::lock_guard<std::mutex> lock(mutex_);
+    ErrCode code = Connect();
+    if (code != ERR_OK) {
+        return code;
+    }
+    return iWorkSchedService_->SetExecFrequency(frequencyInfo);
+}
+
+ErrCode WorkSchedulerSrvClient::ResetExecFrequency(const int32_t uid)
+{
+    WS_HILOGD("Reset exec frequency");
+    std::lock_guard<std::mutex> lock(mutex_);
+    ErrCode code = Connect();
+    if (code != ERR_OK) {
+        return code;
+    }
+    return iWorkSchedService_->ResetExecFrequency(uid);
 }
 } // namespace WorkScheduler
 } // namespace OHOS
