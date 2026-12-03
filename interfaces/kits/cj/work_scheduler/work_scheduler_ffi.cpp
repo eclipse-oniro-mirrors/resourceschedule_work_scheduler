@@ -207,6 +207,10 @@ extern "C" {
         errCode = ParseWorkInfoV2(workInfo, result);
         if (errCode != ERR_OK) {
             LOGE("WorkScheduler: CJ_GetWorkStatus ParseWorkInfoV2 failed %{public}d", errCode);
+            free(result.v1.bundleName);
+            result.v1.bundleName = nullptr;
+            free(result.v1.abilityName);
+            result.v1.abilityName = nullptr;
             return errCode;
         }
         LOGI("WorkScheduler: CJ_GetWorkStatus success");
@@ -237,6 +241,18 @@ extern "C" {
             errCode = ParseWorkInfoV2(workInfo, data[index]);
             if (errCode != ERR_OK) {
                 LOGE("CJ_ObtainAllWorksV2: ParseWorkInfoV2 failed %{public}d", errCode);
+                for (int i = 0; i <= index; i++) {
+                    free(data[i].v1.bundleName);
+                    free(data[i].v1.abilityName);
+                    if (data[i].parameters.head != nullptr) {
+                        for (int64_t j = 0; j < data[i].parameters.size; j++) {
+                            free(data[i].parameters.head[j].key);
+                            free(data[i].parameters.head[j].value);
+                        }
+                        free(data[i].parameters.head);
+                        data[i].parameters.head = nullptr;
+                    }
+                }
                 free(data);
                 ret.code = errCode;
                 ret.size = 0;
@@ -490,6 +506,7 @@ extern "C" {
         for (auto it : extrasMap) {
             typeId = AAFwk::WantParams::GetDataType(it.second);
             arrParam.head[i].key = MallocCString(it.first);
+            arrParam.head[i].value = nullptr;
             switch (typeId) {
                 case VALUE_TYPE_INT: {
                     arrParam.head[i].valueType = INT_TYPE;
@@ -518,6 +535,8 @@ extern "C" {
             }
 
             if (errCode == ERR_NO_MEMORY) {
+                free(arrParam.head[i].key);
+                arrParam.head[i].key = nullptr;
                 ClearParametersPtr(&arrParam.head, i, true);
                 return errCode;
             }
