@@ -40,6 +40,7 @@ group("fuzztest") {
     "workschedulerresumepausedworks_fuzzer:fuzztest",
     "workschedulersetworkschedulerconfig_fuzzer:fuzztest",
     "workschedulersrvclient_fuzzer:fuzztest",
+    "workschedulersrvclientworkinfo_fuzzer:fuzztest",
     "workschedulerstartwork_fuzzer:fuzztest",
     "workschedulerstartworkforinner_fuzzer:fuzztest",
     "workschedulerstopandcancelwork_fuzzer:fuzztest",
