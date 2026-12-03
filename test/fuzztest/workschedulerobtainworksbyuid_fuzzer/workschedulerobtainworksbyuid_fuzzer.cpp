@@ -55,7 +55,7 @@ namespace WorkScheduler {
             IWorkSchedServiceIpcCode::COMMAND_OBTAIN_WORKS_BY_UID_AND_WORK_ID_FOR_INNER);
 
         workSchedulerService_->OnStart();
-        workSchedulerService_->InitBgTaskSubscriber();
+        workSchedulerService_->InitWorkSchedPluginMgr();
         if (!workSchedulerService_->ready_) {
             workSchedulerService_->ready_ = true;
         }

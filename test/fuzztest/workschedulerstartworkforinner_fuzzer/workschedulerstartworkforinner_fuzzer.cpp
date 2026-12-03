@@ -113,7 +113,7 @@ namespace WorkScheduler {
         uint32_t code = static_cast<int32_t>(IWorkSchedServiceIpcCode::COMMAND_START_WORK_FOR_INNER);
 
         workSchedulerService_->OnStart();
-        workSchedulerService_->InitBgTaskSubscriber();
+        workSchedulerService_->InitWorkSchedPluginMgr();
         if (!workSchedulerService_->ready_) {
             workSchedulerService_->ready_ = true;
         }
