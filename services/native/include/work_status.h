@@ -16,6 +16,7 @@
 #ifndef WORK_SCHED_SERVICES_WORK_STATUS_H
 #define WORK_SCHED_SERVICES_WORK_STATUS_H
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <map>
@@ -278,7 +279,7 @@ private:
     std::atomic<bool> timeout_ {false};
     std::atomic<bool> debugTask_ {false};
     Status currentStatus_;
-    time_t baseTime_;
+    std::atomic<time_t> baseTime_{0};
     int64_t minInterval_;
     ffrt::mutex conditionMapMutex_;
     std::string conditionStatus_;
