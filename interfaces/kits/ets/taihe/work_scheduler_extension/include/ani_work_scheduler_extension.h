@@ -99,7 +99,7 @@ private:
         bool isPersisted = false;
         bool isPerformanceSensitive = false;
         WorkCondition::Network networkType = WorkCondition::Network::NETWORK_UNKNOWN;
-        WorkCondition::Charger charger = WorkCondition::Charger::CHARGING_UNKNOWN
+        WorkCondition::Charger charger = WorkCondition::Charger::CHARGING_UNKNOWN;
         int32_t batteryLevel = 0;
         WorkCondition::BatteryStatus batteryStatus = WorkCondition::BatteryStatus::BATTERY_UNKNOWN;
         WorkCondition::Storage storageLevel = WorkCondition::Storage::STORAGE_UNKNOWN;
@@ -143,7 +143,7 @@ private:
     ani_object CreateInt(ani_env *env, int32_t value);
     bool SetPropertyOptionalByEnum(ani_env *env, ani_object &object, const char *name, int32_t value);
     bool SetPropertyByRef(ani_env *env, ani_object &object, const char *name, ani_ref value);
- 
+
     std::unique_ptr<AppExecFwk::ETSNativeReference> etsObj_;
     AbilityRuntime::ETSRuntime& etsRuntime_;
     ani_env* env_ = nullptr;

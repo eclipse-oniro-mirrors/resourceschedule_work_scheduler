@@ -231,7 +231,6 @@ void SetPerformanceSensitiveInfo(napi_env env, napi_value workInfoData, bool isP
     napi_value isPerformanceSensitiveValue;
     napi_get_boolean(env, isPerformanceSensitive, &isPerformanceSensitiveValue);
     napi_set_named_property(env, workInfoData, "isPerformanceSensitive", isPerformanceSensitiveValue);
-
 }
 
 void SetExtrasInfo(napi_env env, napi_value workInfoData, bool getExtrasRet, const std::string& extrasStr)
