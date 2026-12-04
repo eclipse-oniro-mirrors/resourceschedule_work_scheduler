@@ -230,7 +230,7 @@ void SetPerformanceSensitiveInfo(napi_env env, napi_value workInfoData, bool isP
 {
     napi_value isPerformanceSensitiveValue;
     napi_get_boolean(env, isPerformanceSensitive, &isPerformanceSensitiveValue);
-    napi_set_named_property(env, workInfoData, "isPersisted", isPerformanceSensitiveValue);
+    napi_set_named_property(env, workInfoData, "isPerformanceSensitive", isPerformanceSensitiveValue);
 
 }
 
@@ -361,16 +361,16 @@ bool CallFuncation(napi_env env, napi_value workInfoData,
 void JsWorkSchedulerExtension::OnWorkStart(WorkInfo& workInfo)
 {
     WorkSchedulerExtension::OnWorkStart(workInfo);
-    OnWorkEventIml(workInfo, "OnWorkStart")
+    OnWorkEventImpl(workInfo, "onWorkStart");
 }
 
 void JsWorkSchedulerExtension::OnWorkStop(WorkInfo& workInfo)
 {
     WorkSchedulerExtension::OnWorkStop(workInfo);
-    OnWorkEventIml(workInfo, "OnWorkStop")
+    OnWorkEventImpl(workInfo, "onWorkStop");
 }
 
-void JsWorkSchedulerExtension::OnWorkEventIml(WorkInfo& workInfo, const char* event)
+void JsWorkSchedulerExtension::OnWorkEventImpl(WorkInfo& workInfo, const char* event)
 {
     if (handler_ == nullptr) {
         return;
@@ -381,13 +381,13 @@ void JsWorkSchedulerExtension::OnWorkEventIml(WorkInfo& workInfo, const char* ev
     std::weak_ptr<JsWorkSchedulerExtension> weakThis =
         std::static_pointer_cast<JsWorkSchedulerExtension>(shared_from_this());
     auto task = [=]() {
-        auto self = weakThis.load();
+        auto self = weakThis.lock();
         if (self == nullptr) {
             WS_HILOGW("JsWorkSchedulerExtension destroyed, discard %{public}s.", event);
             return;
         }
         self->DispatchWorkEvent(snapshot, traceName, event);
-    }
+    };
     handler_->PostTask(task);
 }
 
@@ -398,7 +398,7 @@ JsWorkSchedulerExtension::WorkInfoSnapshot JsWorkSchedulerExtension::BuildSnapsh
     snapshot.bundleName = workInfo.GetBundleName();
     snapshot.abilityName = workInfo.GetAbilityName();
     snapshot.isPersisted = workInfo.IsPersisted();
-    snapshot.isPerformanceSensitive = workInfo.isPerformanceSensitive();
+    snapshot.isPerformanceSensitive = workInfo.IsPerformanceSensitive();
     snapshot.networkType = workInfo.GetNetworkType();
     snapshot.charger = workInfo.GetChargerType();
     snapshot.batteryLevel = workInfo.GetBatteryLevel();
@@ -426,13 +426,13 @@ void JsWorkSchedulerExtension::DispatchWorkEvent(const WorkInfoSnapshot& snapsho
 
     SetCommonInfo(env, workInfoData, snapshot.workId, snapshot.bundleName, snapshot.abilityName);
     SetExtrasInfo(env, workInfoData, snapshot.getExtrasRet, snapshot.extrasStr);
-    SetPersistedInfo(env, workInfoData, isPersisted);
+    SetPersistedInfo(env, workInfoData, snapshot.isPersisted);
     SetPerformanceSensitiveInfo(env, workInfoData, snapshot.isPerformanceSensitive);
     SetNetWorkInfo(env, workInfoData, snapshot.networkType);
     SetChargerTypeInfo(env, workInfoData, snapshot.charger);
     SetBatteryInfo(env, workInfoData, snapshot.batteryLevel, snapshot.batteryStatus);
     SetStorageInfo(env, workInfoData, snapshot.storageLevel);
-    SetDeepIdleInfo(env, workInfoData, snapshot.deepIdleValue);
+    SetDeepIdleInfo(env, workInfoData, snapshot.deepIdle);
 
     if (snapshot.timeInterval > 0) {
         SetRepeatInfo(env, workInfoData, snapshot.isRepeat, snapshot.timeInterval, snapshot.cycleCount);

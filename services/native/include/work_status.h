@@ -279,7 +279,7 @@ private:
     std::atomic<bool> timeout_ {false};
     std::atomic<bool> debugTask_ {false};
     Status currentStatus_;
-    std::atomic<time_t> baseTime_{0};
+    std::atomic<time_t> baseTime_ {0};
     int64_t minInterval_;
     ffrt::mutex conditionMapMutex_;
     std::string conditionStatus_;

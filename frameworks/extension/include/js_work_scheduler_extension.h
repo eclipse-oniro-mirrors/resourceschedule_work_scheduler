@@ -96,10 +96,10 @@ private:
         int32_t workId = 0;
         std::string bundleName;
         std::string abilityName;
-        bool isPeresisted = false;
+        bool isPersisted = false;
         bool isPerformanceSensitive = false;
         WorkCondition::Network networkType = WorkCondition::Network::NETWORK_UNKNOWN;
-        WorkCondition::Charger charger = WorkCondition::Charger::CHARGING_UNPLUGGED
+        WorkCondition::Charger charger = WorkCondition::Charger::CHARGING_UNKNOWN;
         int32_t batteryLevel = 0;
         WorkCondition::BatteryStatus batteryStatus = WorkCondition::BatteryStatus::BATTERY_UNKNOWN;
         WorkCondition::Storage storageLevel = WorkCondition::Storage::STORAGE_UNKNOWN;
@@ -111,7 +111,7 @@ private:
         bool getExtrasRet = false;
     };
 
-    void OnWorkEventIml(WorkInfo& workInfo, const char* event);
+    void OnWorkEventImpl(WorkInfo& workInfo, const char* event);
     WorkInfoSnapshot BuildSnapshot(WorkInfo& workInfo);
     void DispatchWorkEvent(const WorkInfoSnapshot& snapshot, const std::string& traceName, const char* event);
     void BindContext(napi_env env, napi_value obj);

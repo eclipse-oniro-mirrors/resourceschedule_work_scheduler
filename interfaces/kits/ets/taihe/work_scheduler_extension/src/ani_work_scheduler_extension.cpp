@@ -220,18 +220,19 @@ bool AniWorkSchedulerExtension::CallObjectMethod(const char* name, const char* s
 void AniWorkSchedulerExtension::OnWorkStart(WorkInfo& workInfo)
 {
     WorkSchedulerExtension::OnWorkStart(workInfo);
-    OnWorkEventIml(workInfo, "OnWorkStart")
+    OnWorkEventImpl(workInfo, "onWorkStart");
 }
 
 void AniWorkSchedulerExtension::OnWorkStop(WorkInfo& workInfo)
 {
     WorkSchedulerExtension::OnWorkStop(workInfo);
-    OnWorkEventIml(workInfo, "OnWorkStop")
+    OnWorkEventImpl(workInfo, "onWorkStop");
 }
 
-void AniWorkSchedulerExtension::OnWorkEventIml(WorkInfo& workInfo, const char* event)
+void AniWorkSchedulerExtension::OnWorkEventImpl(WorkInfo& workInfo, const char* event)
 {
     if (handler_ == nullptr) {
+        WS_HILOGE("handler_ nullptr");
         return;
     }
     WS_HILOGD("begin %{public}s.", event);
@@ -239,13 +240,13 @@ void AniWorkSchedulerExtension::OnWorkEventIml(WorkInfo& workInfo, const char* e
     std::weak_ptr<AniWorkSchedulerExtension> weakThis =
         std::static_pointer_cast<AniWorkSchedulerExtension>(shared_from_this());
     auto task = [=]() {
-        auto self = weakThis.load();
+        auto self = weakThis.lock();
         if (self == nullptr) {
             WS_HILOGW("AniWorkSchedulerExtension destroyed, discard %{public}s.", event);
             return;
         }
-        self->DispatchWorkEvent(snapshot, traceName, event);
-    }
+        self->DispatchWorkEvent(snapshot, event);
+    };
     handler_->PostTask(task);
     WS_HILOGD("%{public}s end.", event);
 }
@@ -257,13 +258,13 @@ AniWorkSchedulerExtension::WorkInfoSnapshot AniWorkSchedulerExtension::BuildSnap
     snapshot.bundleName = workInfo.GetBundleName();
     snapshot.abilityName = workInfo.GetAbilityName();
     snapshot.isPersisted = workInfo.IsPersisted();
-    snapshot.isPerformanceSensitive = workInfo.isPerformanceSensitive();
+    snapshot.isPerformanceSensitive = workInfo.IsPerformanceSensitive();
     snapshot.networkType = workInfo.GetNetworkType();
     snapshot.charger = workInfo.GetChargerType();
     snapshot.batteryLevel = workInfo.GetBatteryLevel();
     snapshot.batteryStatus = workInfo.GetBatteryStatus();
     snapshot.storageLevel = workInfo.GetStorageLevel();
-    snapshot.timeInterval = workInfo.GetTimeInterval();
+    snapshot.timeInterval = static_cast<int32_t>(workInfo.GetTimeInterval());
     snapshot.isRepeat = workInfo.IsRepeat();
     snapshot.cycleCount = workInfo.GetCycleCount();
     snapshot.deepIdle = workInfo.GetDeepIdle();
@@ -273,25 +274,26 @@ AniWorkSchedulerExtension::WorkInfoSnapshot AniWorkSchedulerExtension::BuildSnap
 
 void AniWorkSchedulerExtension::DispatchWorkEvent(const WorkInfoSnapshot& snapshot, const char* event)
 {
-    auto env = etsRuntime_.GetNapiEnv();
-    ani_object workInfoObject = WarpWorkInfo(env);
+    auto env = etsRuntime_.GetAniEnv();
+    ani_object workInfoObject = WrapWorkInfo(env);
     if (workInfoObject == nullptr) {
         WS_HILOGE("WrapNotificationInfo failed");
+        return;
     }
 
     SetCommonInfo(env, workInfoObject, snapshot.workId, snapshot.bundleName, snapshot.abilityName);
     SetExtrasInfo(env, workInfoObject, snapshot.getExtrasRet, snapshot.extrasStr);
-    SetPersistedInfo(env, workInfoObject, isPersisted);
+    SetPersistedInfo(env, workInfoObject, snapshot.isPersisted);
     SetPerformanceSensitiveInfo(env, workInfoObject, snapshot.isPerformanceSensitive);
     SetNetWorkInfo(env, workInfoObject, snapshot.networkType);
     SetChargerTypeInfo(env, workInfoObject, snapshot.charger);
     SetBatteryInfo(env, workInfoObject, snapshot.batteryLevel, snapshot.batteryStatus);
     SetStorageInfo(env, workInfoObject, snapshot.storageLevel);
-    SetDeepIdleInfo(env, workInfoObject, snapshot.deepIdleValue);
+    SetDeepIdleInfo(env, workInfoObject, snapshot.deepIdle);
     if (snapshot.timeInterval > 0) {
         SetRepeatInfo(env, workInfoObject, snapshot.isRepeat, snapshot.timeInterval, snapshot.cycleCount);
     }
-    if (!CallObjectMethod(env, nullptr, workInfoObject)) {
+    if (!CallObjectMethod(event, nullptr, workInfoObject)) {
         return;
     }
 }

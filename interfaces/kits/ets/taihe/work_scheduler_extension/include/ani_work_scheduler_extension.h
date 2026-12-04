@@ -12,23 +12,23 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
- 
+
 #ifndef ANI_WORKSCHED_EXTENSION_H
 #define ANI_WORKSCHED_EXTENSION_H
- 
+
 #include "work_scheduler_extension.h"
 #include "ets_runtime.h"
 #include "work_info.h"
 #include "work_sched_hilog.h"
 #include "ets_native_reference.h"
- 
+
 namespace OHOS {
 namespace WorkScheduler {
 class AniWorkSchedulerExtension : public WorkSchedulerExtension {
 public:
     explicit AniWorkSchedulerExtension(AbilityRuntime::ETSRuntime& stsRuntime);
     ~AniWorkSchedulerExtension() override;
- 
+
     /**
      * @brief Create AniWorkSchedulerExtension.
      *
@@ -36,7 +36,7 @@ public:
      * @return The AniWorkSchedulerExtension instance.
      */
     static AniWorkSchedulerExtension* Create(const std::unique_ptr<AbilityRuntime::Runtime>& runtime);
- 
+
     /**
      * @brief The Init.
      *
@@ -49,14 +49,14 @@ public:
               const std::shared_ptr<AppExecFwk::OHOSApplication> &application,
               std::shared_ptr<AppExecFwk::AbilityHandler> &handler,
               const sptr<IRemoteObject> &token) override;
- 
+
     /**
      * @brief The OnStart callback.
      *
      * @param want The want.
      */
     void OnStart(const AAFwk::Want &want) override;
- 
+
     /**
      * @brief The OnConnect callback.
      *
@@ -64,46 +64,46 @@ public:
      * @return Remote object.
      */
     sptr<IRemoteObject> OnConnect(const AAFwk::Want &want) override;
- 
+
     /**
      * @brief The OnDisconnect callback.
      *
      * @param want The want.
      */
     void OnDisconnect(const AAFwk::Want &want) override;
- 
+
     /**
      * @brief The OnStop callback.
      */
     void OnStop() override;
- 
+
     /**
      * @brief The OnWorkStart callback.
      *
      * @param workInfo The info of work.
      */
     void OnWorkStart(WorkInfo& workInfo) override;
- 
+
     /**
      * @brief The OnWorkStop callback.
      *
      * @param workInfo The info of work.
      */
     void OnWorkStop(WorkInfo& workInfo) override;
- 
+
 private:
     struct WorkInfoSnapshot {
         int32_t workId = 0;
         std::string bundleName;
         std::string abilityName;
-        bool isPeresisted = false;
+        bool isPersisted = false;
         bool isPerformanceSensitive = false;
         WorkCondition::Network networkType = WorkCondition::Network::NETWORK_UNKNOWN;
-        WorkCondition::Charger charger = WorkCondition::Charger::CHARGING_UNPLUGGED
+        WorkCondition::Charger charger = WorkCondition::Charger::CHARGING_UNKNOWN
         int32_t batteryLevel = 0;
         WorkCondition::BatteryStatus batteryStatus = WorkCondition::BatteryStatus::BATTERY_UNKNOWN;
         WorkCondition::Storage storageLevel = WorkCondition::Storage::STORAGE_UNKNOWN;
-        uint32_t timeInterval = 0;
+        int32_t timeInterval = 0;
         bool isRepeat = false;
         int32_t cycleCount = 0;
         WorkCondition::DeepIdle deepIdle = WorkCondition::DeepIdle::DEEP_IDLE_UNKNOWN;
@@ -111,7 +111,7 @@ private:
         bool getExtrasRet = false;
     };
 
-    void OnWorkEventIml(WorkInfo& workInfo, const char* event);
+    void OnWorkEventImpl(WorkInfo& workInfo, const char* event);
     WorkInfoSnapshot BuildSnapshot(WorkInfo& workInfo);
     void DispatchWorkEvent(const WorkInfoSnapshot& snapshot, const char* event);
     bool CallObjectMethod(const char* name, const char* signature, ...);
