@@ -72,5 +72,6 @@ group("fuzztest") {
     "workschedulerquerysequence_fuzzer:fuzztest",
     "workschedulersadeepidle_fuzzer:fuzztest",
     "workstatusqueue_fuzzer:fuzztest",
+    "richard_workschedule_fuzzer:fuzztest",
   ]
 }

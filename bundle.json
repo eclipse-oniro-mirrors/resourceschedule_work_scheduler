@@ -103,7 +103,8 @@
           "//foundation/resourceschedule/work_scheduler/test/fuzztest/workschedulersrvclientworkinfo_fuzzer:fuzztest",
           "//foundation/resourceschedule/work_scheduler/test/fuzztest/workinfojsonparse_fuzzer:fuzztest",
           "//foundation/resourceschedule/work_scheduler/test/fuzztest/workinfoparcel_fuzzer:fuzztest",
-          "//foundation/resourceschedule/work_scheduler/test/fuzztest/workschedulerobtainworksbyuid_fuzzer:fuzztest"
+          "//foundation/resourceschedule/work_scheduler/test/fuzztest/workschedulerobtainworksbyuid_fuzzer:fuzztest",
+          "//foundation/resourceschedule/work_scheduler/test/fuzztest/richard_workschedule_fuzzer:fuzztest"
         ]
       },
       "hisysevent_config": [
