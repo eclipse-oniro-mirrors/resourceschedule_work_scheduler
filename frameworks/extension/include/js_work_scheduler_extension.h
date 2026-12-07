@@ -112,7 +112,7 @@ private:
     };
 
     void OnWorkEventImpl(WorkInfo& workInfo, const char* event);
-    WorkInfoSnapshot BuildSnapshot(WorkInfo& workInfo);
+    WorkInfoSnapshot BuildSnapshot(const WorkInfo& workInfo);
     void DispatchWorkEvent(const WorkInfoSnapshot& snapshot, const std::string& traceName, const char* event);
     void BindContext(napi_env env, napi_value obj);
     void GetSrcPath(std::string &srcPath);

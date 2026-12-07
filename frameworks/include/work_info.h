@@ -178,19 +178,19 @@ public:
      *
      * @return The name of bundle.
      */
-    std::string GetBundleName();
+    std::string GetBundleName() const;
     /**
      * @brief Get the name of ability.
      *
      * @return The name of ability.
      */
-    std::string GetAbilityName();
+    std::string GetAbilityName() const;
     /**
      * @brief Check whether the work is persist.
      *
      * @return Persist or not.
      */
-    bool IsPersisted();
+    bool IsPersisted() const;
     /**
      * @brief Get the type of network.
      *

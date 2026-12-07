@@ -112,7 +112,7 @@ private:
     };
 
     void OnWorkEventImpl(WorkInfo& workInfo, const char* event);
-    WorkInfoSnapshot BuildSnapshot(WorkInfo& workInfo);
+    WorkInfoSnapshot BuildSnapshot(const WorkInfo& workInfo);
     void DispatchWorkEvent(const WorkInfoSnapshot& snapshot, const char* event);
     bool CallObjectMethod(const char* name, const char* signature, ...);
     void BindContext(ani_env* env, std::shared_ptr<AAFwk::Want> want,

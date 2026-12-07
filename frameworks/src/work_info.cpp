@@ -174,17 +174,17 @@ int32_t WorkInfo::GetWorkId()
     return workId_;
 }
 
-std::string WorkInfo::GetBundleName()
+std::string WorkInfo::GetBundleName() const
 {
     return bundleName_;
 }
 
-std::string WorkInfo::GetAbilityName()
+std::string WorkInfo::GetAbilityName() const
 {
     return abilityName_;
 }
 
-bool WorkInfo::IsPersisted()
+bool WorkInfo::IsPersisted() const
 {
     return persisted_;
 }

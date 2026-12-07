@@ -390,7 +390,7 @@ void JsWorkSchedulerExtension::OnWorkEventImpl(WorkInfo& workInfo, const char* e
     handler_->PostTask(task);
 }
 
-JsWorkSchedulerExtension::WorkInfoSnapshot JsWorkSchedulerExtension::BuildSnapshot(WorkInfo& workInfo)
+JsWorkSchedulerExtension::WorkInfoSnapshot JsWorkSchedulerExtension::BuildSnapshot(const WorkInfo& workInfo)
 {
     WorkInfoSnapshot snapshot;
     snapshot.workId = workInfo.GetWorkId();

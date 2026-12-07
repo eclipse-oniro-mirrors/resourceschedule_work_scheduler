@@ -251,7 +251,7 @@ void AniWorkSchedulerExtension::OnWorkEventImpl(WorkInfo& workInfo, const char* 
     WS_HILOGD("%{public}s end.", event);
 }
 
-AniWorkSchedulerExtension::WorkInfoSnapshot AniWorkSchedulerExtension::BuildSnapshot(WorkInfo& workInfo)
+AniWorkSchedulerExtension::WorkInfoSnapshot AniWorkSchedulerExtension::BuildSnapshot(const WorkInfo& workInfo)
 {
     WorkInfoSnapshot snapshot;
     snapshot.workId = workInfo.GetWorkId();
