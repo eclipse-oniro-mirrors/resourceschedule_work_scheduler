@@ -21,6 +21,7 @@ config("worksched_private_config") {
     "${worksched_service_path}/zidl/include",
     "${worksched_service_path}/native/include",
     "${worksched_service_path}/plugin/include",
+    "${worksched_service_path}/sa/include",
   ]
 }
 
@@ -74,6 +75,7 @@ ohos_unittest("WorkScheduleServiceTest") {
     "src/work_status_test.cpp",
     "src/work_sched_plugin_mgr_test.cpp",
     "src/workschedulerservice_test.cpp",
+    "src/sa_work_intf_manager_test.cpp",
     "src/zidl/work_scheduler_proxy_test.cpp",
   ]
 

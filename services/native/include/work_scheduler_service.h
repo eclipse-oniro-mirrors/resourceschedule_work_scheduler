@@ -38,6 +38,7 @@
 #include "background_loader_task_info.h"
 #include "frequency_info.h"
 #include "ffrt.h"
+#include "sa_work_info.h"
 
 namespace OHOS {
 namespace WorkScheduler {
@@ -332,13 +333,8 @@ public:
     void InitDeviceStandyWhitelist();
     void InitDeviceStandyRestrictlist();
     bool IsPreinstalledBundle(const std::string& checkBundleName);
-    /**
-     * @brief Stop SA.
-     *
-     * @param saId SA id.
-     * @return ErrCode ERR_OK on success, others on failure
-     */
-    int32_t StopWorkForSA(int32_t saId) override;
+    int32_t StartWorkForSA(const SaWorkInfo &workInfo) override;
+    int32_t StopWorkForSA(const SaWorkInfo &workInfo, bool needCancel, bool workDone) override;
     bool StopWorkInner(std::shared_ptr<WorkStatus> workStatus, int32_t uid, const bool needCancel, bool isTimeOut);
     bool NeedCreateTimer(int32_t saId, int32_t uid, int32_t time);
     bool HasDeepIdleTime();
@@ -379,6 +375,7 @@ private:
     bool IsDebugApp(const std::string& bundleName);
     bool AllowDump();
     void DumpProcessForEngMode(std::vector<std::string>& argsInStr, std::string& result);
+    bool IsDumpForExt(const std::vector<std::string>& argsInStr, std::string& result);
     void DumpProcessForUserMode(std::vector<std::string>& argsInStr, std::string& result);
     bool GetJsonFromFile(const char *filePath, nlohmann::json& root);
     bool GetUidByBundleName(const std::string& bundleName, int32_t& uid);

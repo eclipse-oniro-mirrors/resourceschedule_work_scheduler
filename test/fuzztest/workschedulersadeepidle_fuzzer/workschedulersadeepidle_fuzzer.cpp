@@ -28,6 +28,7 @@
 #include "work_condition.h"
 #include "work_event_handler.h"
 #include "work_info.h"
+#include "sa_work_info.h"
 #include "work_policy_manager.h"
 #include "work_queue_manager.h"
 #include "work_sched_constants.h"
@@ -177,9 +178,12 @@ void DriveSaActions(const std::shared_ptr<WorkSchedulerService> &service,
             case 0:
                 service->HandleDeepIdleMsg(saId);
                 break;
-            case 1:
-                service->StopWorkForSA(saId);
+            case 1: {
+                SaWorkInfo saWorkInfo;
+                saWorkInfo.RefreshSaId(saId);
+                service->StopWorkForSA(saWorkInfo, provider.ConsumeBool(), provider.ConsumeBool());
                 break;
+            }
             case FUZZ_BOUND_TWO:
                 service->LoadSa(workStatus, actions[provider.ConsumeIntegralInRange<size_t>(0, actions.size() - 1)]);
                 break;

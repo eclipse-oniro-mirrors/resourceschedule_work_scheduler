@@ -67,6 +67,7 @@
 #include "resource_type.h"
 #include "work_sched_plugin_mgr.h"
 #endif
+#include "sa_work_intf_manager.h"
 #include "work_datashare_helper.h"
 #include "work_scheduler_connection.h"
 #include "work_bundle_group_change_callback.h"
@@ -506,6 +507,7 @@ void WorkSchedulerService::OnStop()
 {
     WS_HILOGI("stop service.");
     StopGuardThread();
+    SaWorkIntfManager::GetInstance().UnInit();
     std::lock_guard<ffrt::mutex> observerLock(observerMutex_);
 #ifdef DEVICE_USAGE_STATISTICS_ENABLE
     DeviceUsageStats::BundleActiveClient::GetInstance().UnRegisterAppGroupCallBack(groupObserver_);
@@ -555,6 +557,7 @@ bool WorkSchedulerService::Init(const std::shared_ptr<AppExecFwk::EventRunner>& 
         return false;
     }
     InitWorkInner();
+    SaWorkIntfManager::GetInstance().Init();
     int32_t maxTimeoutCount = BACKGROUND_LOADER_TIMEOUT_COUNT;
     int32_t backgroundLoaderTimeoutUs = BACKGROUND_LOADER_TIMEOUT_US;
     LoadBackgroundLoaderFromFile(BACKGROUND_LOADER_FILE_PATH, maxTimeoutCount, backgroundLoaderTimeoutUs);
@@ -1125,8 +1128,21 @@ bool WorkSchedulerService::AllowDump()
     return true;
 }
 
+bool WorkSchedulerService::IsDumpForExt(const std::vector<std::string>& argsInStr, std::string& result)
+{
+    if (argsInStr.empty() || argsInStr[0] != "-ext") {
+        return false;
+    }
+    std::vector<std::string> extArgs(argsInStr.begin() + 1, argsInStr.end());
+    SaWorkIntfManager::GetInstance().Dump(extArgs, result);
+    return true;
+}
+
 void WorkSchedulerService::DumpProcessForEngMode(std::vector<std::string> &argsInStr, std::string &result)
 {
+    if (IsDumpForExt(argsInStr, result)) {
+        return;
+    }
     switch (argsInStr.size()) {
         case 0:
             // hidumper -s said '-h'
@@ -1240,6 +1256,7 @@ void WorkSchedulerService::DumpUsage(std::string &result)
         .append("    -cpu (number): set the usage cpu.\n")
         .append("    -count (number): set the max running task count.\n")
         .append("    -thermalLevel (number): set the thermal level.\n")
+        .append("    -ext (args): dump ext info.\n")
         .append("    -high_perf_duration (number): set high perf duration, unit ms, max 600000.\n")
         .append("    -idle_time (number): set deep idle screen off time, unit ms, default 1860000.\n")
         .append("    -group (uid) (group): set app group, group: 10|20|30|40|50|60.\n")
@@ -1883,10 +1900,27 @@ bool WorkSchedulerService::IsPreinstalledBundle(const std::string& checkBundleNa
     return preinstalledBundles_.find(checkBundleName) != preinstalledBundles_.end();
 }
 
-int32_t WorkSchedulerService::StopWorkForSA(int32_t saId)
+int32_t WorkSchedulerService::StartWorkForSA(const SaWorkInfo& workInfo)
 {
-    WS_HILOGI("StopWork for SA:%{public}d success", saId);
-    return ERR_OK;
+    HitraceScoped traceScoped(HITRACE_TAG_OHOS, "WorkSchedulerService::StartWorkForSA");
+    if (!ready_.load()) {
+        WS_HILOGE("service is not ready.");
+        return E_SERVICE_NOT_READY;
+    }
+    WS_HILOGD("uid:%{public}d, workId:%{public}d", workInfo.GetUid(), workInfo.GetWorkId());
+    return SaWorkIntfManager::GetInstance().StartWorkForSA(workInfo);
+}
+
+int32_t WorkSchedulerService::StopWorkForSA(const SaWorkInfo& workInfo, bool needCancel, bool workDone)
+{
+    HitraceScoped traceScoped(HITRACE_TAG_OHOS, "WorkSchedulerService::StopWorkForSA");
+    if (!ready_.load()) {
+        WS_HILOGE("service is not ready.");
+        return E_SERVICE_NOT_READY;
+    }
+    WS_HILOGD("uid:%{public}d, workId:%{public}d, needCancel:%{public}d, workDone:%{public}d",
+        workInfo.GetUid(), workInfo.GetWorkId(), needCancel, workDone);
+    return SaWorkIntfManager::GetInstance().StopWorkForSA(workInfo, needCancel, workDone);
 }
 
 int32_t WorkSchedulerService::SetTimer()
