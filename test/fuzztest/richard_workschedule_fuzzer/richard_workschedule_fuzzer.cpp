@@ -818,7 +818,7 @@ void TriggerStorageListener(const WorkServicePtr &service)
 
 void TriggerNetworkListener(const WorkServicePtr &service)
 {
-    NetworkListener listener(service->workQueueManager_);
+    NetworkListener listener(service->workQueueManager_, service);
     listener.Start();
     if (listener.commonEventSubscriber != nullptr) {
         EventFwk::CommonEventData data;

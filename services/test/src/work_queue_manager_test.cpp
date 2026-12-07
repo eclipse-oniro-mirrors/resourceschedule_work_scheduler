@@ -129,7 +129,8 @@ HWTEST_F(WorkQueueManagerTest, Init_001, TestSize.Level1)
  */
 HWTEST_F(WorkQueueManagerTest, AddListener_001, TestSize.Level1)
 {
-    auto listener = std::make_shared<NetworkListener>(workQueueManager_);
+    auto listener = std::make_shared<NetworkListener>(workQueueManager_,
+        DelayedSingleton<WorkSchedulerService>::GetInstance());
     bool ret = workQueueManager_->AddListener(WorkCondition::Type::NETWORK, listener);
     EXPECT_EQ(ret, true);
     EXPECT_EQ(workQueueManager_->listenerMap_.count(WorkCondition::Type::NETWORK), 1);
@@ -144,9 +145,11 @@ HWTEST_F(WorkQueueManagerTest, AddListener_001, TestSize.Level1)
  */
 HWTEST_F(WorkQueueManagerTest, AddListener_002, TestSize.Level1)
 {
-    auto listener1 = std::make_shared<NetworkListener>(workQueueManager_);
+    auto listener1 = std::make_shared<NetworkListener>(workQueueManager_,
+        DelayedSingleton<WorkSchedulerService>::GetInstance());
     workQueueManager_->AddListener(WorkCondition::Type::NETWORK, listener1);
-    auto listener2 = std::make_shared<NetworkListener>(workQueueManager_);
+    auto listener2 = std::make_shared<NetworkListener>(workQueueManager_,
+        DelayedSingleton<WorkSchedulerService>::GetInstance());
     bool ret = workQueueManager_->AddListener(WorkCondition::Type::NETWORK, listener2);
     EXPECT_EQ(ret, false);
     EXPECT_EQ(workQueueManager_->listenerMap_.count(WorkCondition::Type::NETWORK), 1);

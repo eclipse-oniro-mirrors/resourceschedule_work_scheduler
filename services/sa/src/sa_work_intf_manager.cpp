@@ -17,11 +17,16 @@
 #include <string_view>
 #include "work_sched_errors.h"
 #include "work_sched_hilog.h"
+#include "work_sched_utils.h"
 
 namespace OHOS {
 namespace WorkScheduler {
 namespace {
-constexpr std::string_view EXT_LIB_NAME = "libworksched_ext.z.so";
+#ifdef __LP64__
+constexpr std::string_view EXT_LIB_NAME = "/system/lib64/libworksched_ext.z.so";
+#else
+constexpr std::string_view EXT_LIB_NAME = "/system/lib/libworksched_ext.z.so";
+#endif
 }
 
 IMPLEMENT_SINGLE_INSTANCE(SaWorkIntfManager);
@@ -51,7 +56,12 @@ bool SaWorkIntfManager::Init()
         WS_HILOGI("SaWorkIntfManager already initialized");
         return true;
     }
-    handle_ = dlopen(std::string(EXT_LIB_NAME).c_str(), RTLD_NOW | RTLD_LOCAL);
+    std::string realPath;
+    if (!WorkSchedUtils::ConvertFullPath(std::string(EXT_LIB_NAME), realPath)) {
+        WS_HILOGD("convert path for lib failed");
+        return false;
+    }
+    handle_ = dlopen(realPath.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (handle_ == nullptr) {
         WS_HILOGD("dlopen failed");
         return false;
@@ -91,7 +101,7 @@ void SaWorkIntfManager::OnConditionChanged(WorkCondition::Type conditionType,
     const std::shared_ptr<Condition> conditionVal)
 {
     if (onConditionChanged_ == nullptr) {
-        WS_HILOGE("onConditionChanged_ is null");
+        WS_HILOGD("onConditionChanged_ is null");
         return;
     }
     onConditionChanged_(conditionType, conditionVal);
@@ -100,7 +110,7 @@ void SaWorkIntfManager::OnConditionChanged(WorkCondition::Type conditionType,
 void SaWorkIntfManager::Dump(const std::vector<std::string>& args, std::string& result)
 {
     if (onDump_ == nullptr) {
-        WS_HILOGE("onDump_ is null");
+        WS_HILOGD("onDump_ is null");
         return;
     }
     onDump_(args, result);

@@ -211,7 +211,7 @@ void RunWorkConditionListenerFuzzer(FuzzedDataProvider &provider)
     AddPresetWork(service, provider);
     auto manager = service->workQueueManager_;
 
-    auto networkListener = std::make_shared<NetworkListener>(manager);
+    auto networkListener = std::make_shared<NetworkListener>(manager, service);
     DriveListener(*networkListener, WorkCondition::Type::NETWORK, provider);
     networkListener->Start();
     DriveCommonSubscriber(networkListener->commonEventSubscriber, provider);

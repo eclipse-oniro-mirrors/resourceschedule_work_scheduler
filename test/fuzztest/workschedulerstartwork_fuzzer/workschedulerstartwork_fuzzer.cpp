@@ -324,7 +324,7 @@ namespace WorkScheduler {
 
     void OnNetworkListener()
     {
-        NetworkListener networkListener(workSchedulerService_->workQueueManager_);
+        NetworkListener networkListener(workSchedulerService_->workQueueManager_, workSchedulerService_);
         networkListener.Start();
         EventFwk::CommonEventData data;
         EventFwk::Want want;
