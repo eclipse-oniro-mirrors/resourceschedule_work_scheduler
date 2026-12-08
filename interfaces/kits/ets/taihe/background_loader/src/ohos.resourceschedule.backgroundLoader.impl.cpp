@@ -15,6 +15,7 @@
 #include <errors.h>
 
 #include "ohos.resourceschedule.backgroundLoader.impl.hpp"
+#include "common.h"
 #include "taihe/runtime.hpp"
 #include "workscheduler_srv_client.h"
 #include "background_loader_task_info.h"
@@ -28,6 +29,9 @@ using namespace OHOS;
 
 void RegisterTask(const ::ohos::resourceschedule::backgroundLoader::TaskInfo& taskInfo)
 {
+    if (!BackgroundLoader::Common::CheckTaskParams(taskInfo)) {
+        return;
+    }
     BackgroundLoaderTaskInfo info (taskInfo.taskId, std::string(taskInfo.abilityName));
 
     ErrCode errCode = WorkSchedulerSrvClient::GetInstance().RegisterTask(info);
@@ -42,6 +46,9 @@ void RegisterTask(const ::ohos::resourceschedule::backgroundLoader::TaskInfo& ta
 
 void UnregisterTask(const ::ohos::resourceschedule::backgroundLoader::TaskInfo& taskInfo)
 {
+    if (!BackgroundLoader::Common::CheckTaskParams(taskInfo)) {
+        return;
+    }
     BackgroundLoaderTaskInfo info (taskInfo.taskId, std::string(taskInfo.abilityName));
 
     ErrCode errCode = WorkSchedulerSrvClient::GetInstance().UnregisterTask(info);
@@ -56,6 +63,9 @@ void UnregisterTask(const ::ohos::resourceschedule::backgroundLoader::TaskInfo& 
 
 void FinishTask(const ::ohos::resourceschedule::backgroundLoader::TaskInfo& taskInfo)
 {
+    if (!BackgroundLoader::Common::CheckTaskParams(taskInfo)) {
+        return;
+    }
     BackgroundLoaderTaskInfo info (taskInfo.taskId, std::string(taskInfo.abilityName));
 
     ErrCode errCode = WorkSchedulerSrvClient::GetInstance().FinishTask(info);

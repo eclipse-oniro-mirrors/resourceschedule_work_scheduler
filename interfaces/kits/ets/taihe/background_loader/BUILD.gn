@@ -51,14 +51,14 @@ taihe_shared_library("backgroundloader_ani") {
   include_dirs = [
     "${worksched_utils_path}/include",
     "${worksched_frameworks_path}/include",
-    "${worksched_taihe_path}/work_scheduler/include",
+    "${worksched_taihe_path}/background_loader/include",
     "${work_scheduler_taihe_generated_file_path}/include",
   ]
 
   sources += [
     "src/ani_constructor.cpp",
     "src/ohos.resourceschedule.backgroundLoader.impl.cpp",
-    "${worksched_taihe_path}/work_scheduler/src/common.cpp",
+    "src/common.cpp",
   ]
 
   deps = [
