@@ -88,15 +88,64 @@ HWTEST_F(WorkPolicyManagerTest, RealStartWork_001, TestSize.Level1)
 
 /**
  * @tc.name: CheckWorkToRun_001
- * @tc.desc: Test WorkPolicyManagerTest CheckWorkToRun.
+ * @tc.desc: Test WorkPolicyManagerTest CheckWorkToRun reverts (does not start) a condition-ready
+ *           work when the running count is at the upper limit, tagging it OVER_LIMIT and scheduling
+ *           a retrigger; and dispatches the work to run when below the limit.
  * @tc.type: FUNC
  * @tc.require: I9J0A7
  */
 HWTEST_F(WorkPolicyManagerTest, CheckWorkToRun_001, TestSize.Level1)
 {
-    workPolicyManager_->conditionReadyQueue_->ClearAll();
-    workPolicyManager_->CheckWorkToRun();
-    EXPECT_TRUE(workPolicyManager_->conditionReadyQueue_->GetSize() == 0);
+    auto workSchedulerService = std::make_shared<WorkSchedulerService>();
+    auto runner = AppExecFwk::EventRunner::Create("test_checkworktorun", AppExecFwk::ThreadMode::FFRT);
+    workSchedulerService->eventRunner_ = runner;
+    auto handler = std::make_shared<WorkEventHandler>(runner, workSchedulerService);
+    workSchedulerService->handler_ = handler;
+    auto workPolicyManager = std::make_shared<WorkPolicyManager>(workSchedulerService);
+    workPolicyManager->handler_ = handler;
+    workPolicyManager->workConnManager_ = std::make_shared<WorkConnManager>();
+    const uint32_t retriggerMsg = static_cast<uint32_t>(WorkEventHandler::RETRIGGER_MSG);
+    workPolicyManager->uidQueueMap_.clear();
+    constexpr int32_t runningUid = 70401;
+    auto runningQueue = std::make_shared<WorkQueue>();
+    for (int32_t i = 0; i < MAX_RUNNING_COUNT; i++) {
+        WorkInfo runningInfo;
+        runningInfo.SetWorkId(70401 + i);
+        runningInfo.SetElement("com.test.running", "RunningAbility");
+        auto runningStatus = std::make_shared<WorkStatus>(runningInfo, runningUid);
+        runningStatus->MarkStatus(WorkStatus::Status::RUNNING);
+        runningQueue->Push(runningStatus);
+    }
+    workPolicyManager->uidQueueMap_[runningUid] = runningQueue;
+    ASSERT_EQ(workPolicyManager->GetRunningCount(), MAX_RUNNING_COUNT);
+    workPolicyManager->conditionReadyQueue_->ClearAll();
+    WorkInfo readyWorkInfo;
+    readyWorkInfo.SetWorkId(70410);
+    readyWorkInfo.SetElement("com.test.ready", "ReadyAbility");
+    int32_t readyUid = 70410;
+    auto readyStatus = std::make_shared<WorkStatus>(readyWorkInfo, readyUid);
+    readyStatus->MarkStatus(WorkStatus::Status::CONDITION_READY);
+    workPolicyManager->conditionReadyQueue_->Push(readyStatus);
+    ASSERT_FALSE(handler->HasInnerEvent(retriggerMsg));
+    ASSERT_TRUE(readyStatus->delayReason_.empty());
+    workPolicyManager->CheckWorkToRun();
+    EXPECT_EQ(readyStatus->GetStatus(), WorkStatus::Status::CONDITION_READY);
+    EXPECT_FALSE(readyStatus->IsRunning());
+    EXPECT_EQ(readyStatus->delayReason_, std::string("OVER_LIMIT"));
+    EXPECT_TRUE(handler->HasInnerEvent(retriggerMsg));
+    handler->RemoveEvent(retriggerMsg);
+    workPolicyManager->uidQueueMap_.clear();
+    readyStatus->MarkStatus(WorkStatus::Status::CONDITION_READY);
+    readyStatus->delayReason_.clear();
+    workPolicyManager->conditionReadyQueue_->ClearAll();
+    workPolicyManager->conditionReadyQueue_->Push(readyStatus);
+    ASSERT_FALSE(handler->HasInnerEvent(retriggerMsg));
+    workPolicyManager->CheckWorkToRun();
+    EXPECT_NE(readyStatus->GetStatus(), WorkStatus::Status::CONDITION_READY);
+    handler->RemoveEvent(retriggerMsg);
+    workPolicyManager->conditionReadyQueue_->ClearAll();
+    workPolicyManager->uidQueueMap_.clear();
+    workPolicyManager->handler_ = nullptr;
 }
 
 /**
@@ -1125,18 +1174,49 @@ HWTEST_F(WorkPolicyManagerTest, UpdateWatchdogTime_006, TestSize.Level1)
 
 /**
  * @tc.name: WatchdogTimeOut_001
- * @tc.desc: Test WorkPolicyManagerTest WatchdogTimeOut.
+ * @tc.desc: Test WorkPolicyManagerTest WatchdogTimeOut returns early (not-found branch) without
+ *           erasing unrelated watchdog entries or invoking the service's WatchdogTimeOut on them.
  * @tc.type: FUNC
  * @tc.require: https://gitee.com/openharmony/resourceschedule_work_scheduler/issues/ICBI5I
  */
 HWTEST_F(WorkPolicyManagerTest, WatchdogTimeOut_001, TestSize.Level1)
 {
     std::shared_ptr<WorkSchedulerService> workSchedulerService = std::make_shared<WorkSchedulerService>();
+    workSchedulerService->workPolicyManager_ = std::make_shared<WorkPolicyManager>(workSchedulerService);
+    workSchedulerService->workPolicyManager_->workConnManager_ = std::make_shared<WorkConnManager>();
     workPolicyManager_ = std::make_shared<WorkPolicyManager>(workSchedulerService);
+    workPolicyManager_->workConnManager_ = std::make_shared<WorkConnManager>();
     workPolicyManager_->watchdogIdMap_.clear();
-    uint32_t watchdogId = 1;
-    workPolicyManager_->WatchdogTimeOut(watchdogId);
-    EXPECT_EQ(workPolicyManager_->watchdogIdMap_.size(), 0);
+
+    // Pre-set a RUNNING work under an existing watchdogId so the map is non-empty; calling
+    // WatchdogTimeOut with a non-existent id must return early without touching it.
+    const uint32_t existingId = 2;
+    const uint32_t nonexistentId = 1;
+    WorkInfo workinfo;
+    workinfo.SetWorkId(60001);
+    workinfo.SetElement("com.test.watchdog", "WatchdogAbility");
+    int32_t uid = 60001;
+    auto workStatus = std::make_shared<WorkStatus>(workinfo, uid);
+    workStatus->MarkStatus(WorkStatus::Status::RUNNING);
+    workStatus->lastTimeout_ = false;
+    workPolicyManager_->watchdogIdMap_.emplace(existingId, workStatus);
+    ASSERT_EQ(workPolicyManager_->watchdogIdMap_.size(), 1);
+
+    // Invoke the not-found branch with an id absent from the map.
+    workPolicyManager_->WatchdogTimeOut(nonexistentId);
+
+    // The pre-set entry must be preserved (no wrong erase on the not-found path).
+    EXPECT_EQ(workPolicyManager_->watchdogIdMap_.size(), 1);
+    EXPECT_EQ(workPolicyManager_->watchdogIdMap_.count(existingId), 1);
+    EXPECT_NE(workPolicyManager_->GetWorkFromWatchdog(existingId), nullptr);
+    EXPECT_EQ(workPolicyManager_->GetWorkFromWatchdog(nonexistentId), nullptr);
+
+    // The pre-set work is untouched: still RUNNING and lastTimeout_ not set, proving the service's
+    // WatchdogTimeOut (which would set lastTimeout_=true via StopWork) was NOT invoked.
+    EXPECT_EQ(workStatus->GetStatus(), WorkStatus::Status::RUNNING);
+    EXPECT_FALSE(workStatus->lastTimeout_);
+
+    workPolicyManager_->watchdogIdMap_.clear();
 }
 
 /**

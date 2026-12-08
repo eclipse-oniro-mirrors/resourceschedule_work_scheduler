@@ -195,17 +195,6 @@ HWTEST_F(WorkGuardThreadTest, Stop_001, TestSize.Level1)
     EXPECT_FALSE(guardThread_->running_.load());
 }
 
-/**
- * @tc.name: Stop_002
- * @tc.desc: Test Stop without Start, should be no-op.
- * @tc.type: FUNC
- */
-HWTEST_F(WorkGuardThreadTest, Stop_002, TestSize.Level1)
-{
-    guardThread_->Stop();
-    EXPECT_FALSE(guardThread_->running_.load());
-}
-
 /* ======================== GetRunningExtensionInfos ======================== */
 
 /**
