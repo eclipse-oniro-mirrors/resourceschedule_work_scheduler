@@ -100,9 +100,9 @@ HWTEST_F(WorkPolicyManagerTest, CheckWorkToRun_001, TestSize.Level1)
     auto workSchedulerService = std::make_shared<WorkSchedulerService>();
     auto runner = AppExecFwk::EventRunner::Create("test_checkworktorun", AppExecFwk::ThreadMode::FFRT);
     workSchedulerService->eventRunner_ = runner;
+    workSchedulerService->workQueueManager_ = std::make_shared<WorkQueueManager>(workSchedulerService);
     auto handler = std::make_shared<WorkEventHandler>(runner, workSchedulerService);
     workSchedulerService->handler_ = handler;
-    workSchedulerService->workQueueManager_ = std::make_shared<WorkQueueManager>(workSchedulerService);
     auto workPolicyManager = std::make_shared<WorkPolicyManager>(workSchedulerService);
     workPolicyManager->handler_ = handler;
     workPolicyManager->workConnManager_ = std::make_shared<WorkConnManager>();

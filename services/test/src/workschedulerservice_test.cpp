@@ -432,7 +432,7 @@ HWTEST_F(WorkSchedulerServiceTest, Datashare_001, TestSize.Level1)
     std::string result;
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    const std::string expectedPrefix = "key: settings.power.suspend_source, value: ";
+    const std::string expectedPrefix = "key: settings.power.suspend_sources, value: ";
     EXPECT_EQ(result.find(expectedPrefix), 0) << "unexpected datashare dump: " << result;
     WS_HILOGI("====== test end ====== ");
 }
@@ -450,7 +450,7 @@ HWTEST_F(WorkSchedulerServiceTest, ListenerStart_001, TestSize.Level1)
         std::string expected;
         bool exact;
     };
-    const std::string eventInfoText = 
+    const std::string eventInfoText =
         "event info:\n"
         "    network wifi: publish COMMON_EVENT_CONNECTIVITY_CHANGE event(wifi).\n"
         "    network disconnect: publish COMMON_EVENT_CONNECTIVITY_CHANGE event(disconnect).\n"
@@ -461,7 +461,7 @@ HWTEST_F(WorkSchedulerServiceTest, ListenerStart_001, TestSize.Level1)
         "    storage low: publish COMMON_EVENT_DEVICE_STORAGE_LOW event\n"
         "    storage ok: publish COMMON_EVENT_DEVICE_STORAGE_OKAY event\n"
         "    batteryStatus low: publish COMMON_EVENT_BATTERY_LOW\n"
-        "    batteryStatus ok: publish COMMON_EVENT_BATTERY_OKAY\n"
+        "    batteryStatus ok: publish COMMON_EVENT_BATTERY_OKAY\n";
     std::vector<EventDumpCase> infos = {
         {"event", "info", eventInfoText, true},
         {"network", "wifi", "publishing COMMON_EVENT_WIFI_CONN_STATE\n", false},
@@ -620,7 +620,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_003, TestSize.Level1)
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
     storageQueue = workQueueManager->queueMap_.find(WorkCondition::Type::STORAGE);
-    ASSERT_NE(workQueueManager, workQueueManager->queueMap_.end());
+    ASSERT_NE(storageQueue, workQueueManager->queueMap_.end());
     EXPECT_EQ(storageQueue->second->GetSize(), sizeBefore + 1);
     WS_HILOGI("====== WorkSchedulerServiceTest.Dump_003 end ====== ");
 }
@@ -635,7 +635,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_004, TestSize.Level1)
     argsInStr.push_back("ok");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_EQ(result.find("publishing COMMON_EVENT_DEVICE_STORAGE_OKAY\n", 0));
+    EXPECT_EQ(result.find("publishing COMMON_EVENT_DEVICE_STORAGE_OKAY\n"), 0);
 
     argsInStr.clear();
     argsInStr.push_back("arg0");
@@ -695,7 +695,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_006, TestSize.Level1)
     argsInStr.push_back("-1");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_EQ(result, "params error.");
+    EXPECT_EQ(result, "param error.");
 
     argsInStr.clear();
     result.clear();
@@ -704,7 +704,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_006, TestSize.Level1)
     argsInStr.push_back("200000");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_EQ(result, "the sa dose not exist.");
+    EXPECT_EQ(result, "the sa does not exist.");
 
     argsInStr.clear();
     result.clear();
@@ -742,7 +742,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_007, TestSize.Level1)
     argsInStr.push_back("1");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_EQ(result, "params error");
+    EXPECT_EQ(result, "param error");
 
     argsInStr.clear();
     result.clear();
@@ -751,7 +751,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_007, TestSize.Level1)
     argsInStr.push_back("p");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_EQ(result, "BussinessError:The UID has no matchingt work.");
+    EXPECT_EQ(result, "BussinessError:The UID has no matching work.");
 
     argsInStr.clear();
     result.clear();
@@ -760,7 +760,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_007, TestSize.Level1)
     argsInStr.push_back("r");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_EQ(result, "BussinessError:The UID has no matchingt work.");
+    EXPECT_EQ(result, "BussinessError:The UID has no matching work.");
 
     argsInStr.clear();
     result.clear();
@@ -770,7 +770,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_007, TestSize.Level1)
     WS_HILOGI("%{public}s", result.c_str());
     EXPECT_EQ(result, "Set cpu success.");
     auto workPolicyManager = workSchedulerService_->GetWorkPolicyManager();
-    ASSERT_NE(workPolicyManager, nullptr);\
+    ASSERT_NE(workPolicyManager, nullptr);
     EXPECT_EQ(workPolicyManager->GetDumpSetCpuUsage(), 1);
     WS_HILOGI("====== WorkSchedulerServiceTest.Dump_007 end ====== ");
 }
@@ -788,7 +788,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_008, TestSize.Level1)
     std::string result;
     argsInStr.push_back("-h");
     workSchedulerService_->DumpProcessForUserMode(argsInStr, result);
-    WS_HILOGI("%{public}s, result.c_str()");
+    WS_HILOGI("%{public}s", result.c_str());
     EXPECT_EQ(result.find("usage: workscheduler dump [<options>]\n"), 0);
     EXPECT_NE(result.find("-t (bundleName) (abilityName)"), std::string::npos);
     EXPECT_NE(result.find("-s (saId) (uId)"), std::string::npos);
@@ -2346,7 +2346,7 @@ HWTEST_F(WorkSchedulerServiceTest, HandleDeepIdleMsg_Ready_001, TestSize.Level1)
     }
     auto oldFunc = SaWorkIntfManager::GetInstance().onConditionChanged_;
     SaWorkIntfManager::GetInstance().onConditionChanged_ = CaptureDeepIdleCondition;
-    g_deepIdleConditionCallCount = 0; 
+    g_deepIdleConditionCallCount = 0;
     workSchedulerService_->HandleDeepIdleMsg(0);
     EXPECT_EQ(g_deepIdleConditionCallCount, 1);
     EXPECT_EQ(g_deepIdleConditionType, WorkCondition::Type::DEEP_IDLE);
@@ -2369,7 +2369,7 @@ HWTEST_F(WorkSchedulerServiceTest, HandleDeepIdleMsg_Ready_002, TestSize.Level1)
     }
     auto oldFunc = SaWorkIntfManager::GetInstance().onConditionChanged_;
     SaWorkIntfManager::GetInstance().onConditionChanged_ = CaptureDeepIdleCondition;
-    g_deepIdleConditionCallCount = 0; 
+    g_deepIdleConditionCallCount = 0;
     workSchedulerService_->HandleDeepIdleMsg(500);
     EXPECT_EQ(g_deepIdleConditionCallCount, 1);
     EXPECT_EQ(g_deepIdleConditionType, WorkCondition::Type::DEEP_IDLE);
