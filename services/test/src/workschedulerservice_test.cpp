@@ -53,6 +53,7 @@
 #include "work_sched_hilog.h"
 #include "work_policy_manager.h"
 #include "work_queue_manager.h"
+#include "sa_work_intf_manager.h"
 #include "work_conn_manager.h"
 #include "background_loader_task_info.h"
 #include "work_sched_constants.h"
@@ -140,6 +141,19 @@ public:
 };
 
 using namespace testing::ext;
+namespace {
+static int32_t g_deepIdleConditionCallCount = 0;
+static WorkCondition::Type g_deepIdleConditionType = WorkCondition::Type::UNKNOWN;
+static std::shared_ptr<Condition> g_deepIdleCondition = nullptr;
+
+static void CaptureDeepIdleCondition(WorkCondition::Type type, const std::shared_ptr<Condition> condition)
+{
+    g_deepIdleConditionCallCount++;
+    g_deepIdleConditionType = type;
+    g_deepIdleCondition = condition;
+}
+}
+
 class WorkSchedulerServiceTest : public testing::Test {
 public:
     static void SetUpTestCase() {}
@@ -418,7 +432,8 @@ HWTEST_F(WorkSchedulerServiceTest, Datashare_001, TestSize.Level1)
     std::string result;
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_EQ(result.empty(), 0);
+    const std::string expectedPrefix = "key: settings.power.suspend_source, value: ";
+    EXPECT_EQ(result.find(expectedPrefix), 0) << "unexpected datashare dump: " << result;
     WS_HILOGI("====== test end ====== ");
 }
 
@@ -429,31 +444,55 @@ HWTEST_F(WorkSchedulerServiceTest, ListenerStart_001, TestSize.Level1)
     {
         pair.second->Start();
     }
-    std::vector<std::pair<string, string>> infos = {
-        {"event", "info"},
-        {"network", "wifi"},
-        {"network", "disconnect"},
-        {"network", "invalid"},
-        {"charging", "usb"},
-        {"charging", "ac"},
-        {"charging", "wireless"},
-        {"charging", "none"},
-        {"charging", "invalid"},
-        {"storage", "low"},
-        {"storage", "ok"},
-        {"storage", "invalid"},
-        {"batteryStatus", "low"},
-        {"batteryStatus", "ok"},
-        {"batteryStatus", "invalid"},
+    struct EventDumpCase {
+        std::string eventType;
+        std::string eventValue;
+        std::string expected;
+        bool exact;
+    };
+    const std::string eventInfoText = 
+        "event info:\n"
+        "    network wifi: publish COMMON_EVENT_CONNECTIVITY_CHANGE event(wifi).\n"
+        "    network disconnect: publish COMMON_EVENT_CONNECTIVITY_CHANGE event(disconnect).\n"
+        "    charging usb: publish usb charging event\n"
+        "    charging ac: publish ac charging event\n"
+        "    charging wireless: publish wireless charging event\n"
+        "    charging none: publish unplugged event\n"
+        "    storage low: publish COMMON_EVENT_DEVICE_STORAGE_LOW event\n"
+        "    storage ok: publish COMMON_EVENT_DEVICE_STORAGE_OKAY event\n"
+        "    batteryStatus low: publish COMMON_EVENT_BATTERY_LOW\n"
+        "    batteryStatus ok: publish COMMON_EVENT_BATTERY_OKAY\n"
+    std::vector<EventDumpCase> infos = {
+        {"event", "info", eventInfoText, true},
+        {"network", "wifi", "publishing COMMON_EVENT_WIFI_CONN_STATE\n", false},
+        {"network", "disconnect", "publishing COMMON_EVENT_WIFI_CONN_STATE\n", false},
+        {"network", "invalid", "dump need right param.", true},
+        {"charging", "usb", "publish charging event ret: ", false},
+        {"charging", "ac", "publish charging event ret: ", false},
+        {"charging", "wireless", "publish charging event ret: ", false},
+        {"charging", "none", "publish charging event ret: ", false},
+        {"charging", "invalid", "dump need right param.", true},
+        {"storage", "low", "publishing COMMON_EVENT_DEVICE_STORAGE_LOW\n", false},
+        {"storage", "ok", "publishing COMMON_EVENT_DEVICE_STORAGE_OKAY\n", false},
+        {"storage", "invalid", "dump need right param.", true},
+        {"batteryStatus", "low", "publishing COMMON_EVENT_BATTERY_LOW\n", false},
+        {"batteryStatus", "ok", "publishing COMMON_EVENT_BATTERY_OKAY\n", false},
+        {"batteryStatus", "invalid", "dump need right param.", true},
     };
     EventPublisher eventPublisher;
     for (auto it : infos) {
         std::string result;
-        std::string eventType = it.first;
-        std::string eventValue = it.second;
+        std::string eventType = it.eventType;
+        std::string eventValue = it.eventValue;
         eventPublisher.Dump(result, eventType, eventValue);
         WS_HILOGI("%{public}s", result.c_str());
-        EXPECT_EQ(!result.empty(), true);
+        if (it.exact) {
+            EXPECT_EQ(result, it.expected)
+                << "unexpected dump for " << eventType << "/" << eventValue << ": " << result;
+        } else {
+            EXPECT_EQ(result.find(it.expected), 0)
+                << "unexpected dump for " << eventType << "/" << eventValue << ": " << result;
+        }
     }
     WS_HILOGI("====== ListenerStart_001 end ====== ");
 }
@@ -465,24 +504,32 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_001, TestSize.Level1)
     std::string result;
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
+    EXPECT_EQ(result.find("usage: workscheduler dump [<options>]\n"), 0);
+    EXPECT_NE(result.find("-repeat_time_min (number)"), std::string::npos);
 
     argsInStr.clear();
     result.clear();
     argsInStr.push_back("-h");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
+    EXPECT_EQ(result.find("usage: workscheduler dump [<options>]\n"), 0);
+    EXPECT_NE(result.find("-watchdog_time (number)"), std::string::npos);
 
     result.clear();
     argsInStr.clear();
     argsInStr.push_back("-a");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
+    EXPECT_EQ(result.find("================Work Queue Infos================\n"), 0);
+    EXPECT_NE(result.find("================Work Policy Infos================\n"), std::string::npos);
+    EXPECT_NE(result.find("================Other Infos================\n"), std::string::npos);
 
     result.clear();
     argsInStr.clear();
     argsInStr.push_back("-x");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
+    EXPECT_EQ(result, "Error params.");
 
     result.clear();
     argsInStr.clear();
@@ -490,14 +537,15 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_001, TestSize.Level1)
     argsInStr.push_back("100");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
+    EXPECT_EQ(result, "Set memory success.");
 
     result.clear();
     argsInStr.clear();
     argsInStr.push_back("-watchdog_time");
     argsInStr.push_back("100");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
-    EXPECT_FALSE(result.empty());
     WS_HILOGI("%{public}s", result.c_str());
+    EXPECT_EQ(result, "Set watchdog time success.");
     WS_HILOGI("====== WorkSchedulerServiceTest.Dump_001 end ====== ");
 }
 
@@ -510,6 +558,10 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_002, TestSize.Level1)
     argsInStr.push_back("100");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
+    EXPECT_EQ(result, "Set repeat time min value success.");
+    auto workQueueManager = workSchedulerService_->GetWorkQueueManager();
+    ASSERT_NE(workQueueManager, nullptr);
+    EXPECT_EQ(workQueueManager->GetTimeCycle(), 100u);
 
     result.clear();
     argsInStr.clear();
@@ -517,6 +569,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_002, TestSize.Level1)
     argsInStr.push_back("100");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
+    EXPECT_EQ(result, "Set min interval value success.");
 
     result.clear();
     argsInStr.clear();
@@ -524,7 +577,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_002, TestSize.Level1)
     argsInStr.push_back("100");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_EQ(result.empty(), false);
+    EXPECT_EQ(result, "Error params.");
     WS_HILOGI("====== WorkSchedulerServiceTest.Dump_002 end ====== ");
 }
 
@@ -541,6 +594,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_003, TestSize.Level1)
     argsInStr.push_back("ok");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
+    EXPECT_EQ(result.find("publishing COMMON_EVENT_DEVICE_STORAGE_OKAY\n"), 0);
 
     argsInStr.clear();
     result.clear();
@@ -555,10 +609,19 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_003, TestSize.Level1)
     workinfo.RequestStorageLevel(WorkCondition::Storage::STORAGE_LEVEL_LOW_OR_OKAY);
     workinfo.RefreshUid(2);
     workinfo.SetElement("bundlename", "abilityname");
+    auto workQueueManager = workSchedulerService_->GetWorkQueueManager();
+    ASSERT_NE(workQueueManager, nullptr);
+    uint32_t sizeBefore = 0;
+    auto storageQueue = workQueueManager->queueMap_.find(WorkCondition::Type::STORAGE);
+    if (storageQueue != workQueueManager->queueMap_.end()) {
+        sizeBefore = storageQueue->second->GetSize();
+    }
     workSchedulerService_->AddWorkInner(workinfo);
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
-    EXPECT_TRUE(result.empty());
     WS_HILOGI("%{public}s", result.c_str());
+    storageQueue = workQueueManager->queueMap_.find(WorkCondition::Type::STORAGE);
+    ASSERT_NE(workQueueManager, workQueueManager->queueMap_.end());
+    EXPECT_EQ(storageQueue->second->GetSize(), sizeBefore + 1);
     WS_HILOGI("====== WorkSchedulerServiceTest.Dump_003 end ====== ");
 }
 
@@ -572,6 +635,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_004, TestSize.Level1)
     argsInStr.push_back("ok");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
+    EXPECT_EQ(result.find("publishing COMMON_EVENT_DEVICE_STORAGE_OKAY\n", 0));
 
     argsInStr.clear();
     argsInStr.push_back("arg0");
@@ -582,7 +646,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_004, TestSize.Level1)
     result.clear();
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_EQ(result.empty(), false);
+    EXPECT_EQ(result, "Error params.");
     WS_HILOGI("====== WorkSchedulerServiceTest.Dump_004 end ====== ");
 }
 
@@ -601,7 +665,10 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_005, TestSize.Level1)
     argsInStr.push_back("1");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_EQ(result.empty(), false);
+    EXPECT_EQ(result, "Set max running task count success.");
+    auto workPolicyManager = workSchedulerService_->GetWorkPolicyManager();
+    ASSERT_NE(workPolicyManager, nullptr);
+    EXPECT_EQ(workPolicyManager->GetDumpSetMaxRunningCount(), 1);
     WS_HILOGI("====== WorkSchedulerServiceTest.Dump_005 end ====== ");
 }
 
@@ -619,7 +686,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_006, TestSize.Level1)
     argsInStr.push_back("-s");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_FALSE(result.empty());
+    EXPECT_EQ(result, "Error params.");
 
     argsInStr.clear();
     result.clear();
@@ -628,7 +695,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_006, TestSize.Level1)
     argsInStr.push_back("-1");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_FALSE(result.empty());
+    EXPECT_EQ(result, "params error.");
 
     argsInStr.clear();
     result.clear();
@@ -637,7 +704,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_006, TestSize.Level1)
     argsInStr.push_back("200000");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_FALSE(result.empty());
+    EXPECT_EQ(result, "the sa dose not exist.");
 
     argsInStr.clear();
     result.clear();
@@ -652,7 +719,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_006, TestSize.Level1)
     argsInStr.push_back("202000");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_FALSE(result.empty());
+    EXPECT_EQ(result.find("load sa "), 0);
     WS_HILOGI("====== WorkSchedulerServiceTest.Dump_006 end ====== ");
 }
 
@@ -667,12 +734,15 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_007, TestSize.Level1)
     WS_HILOGI("====== WorkSchedulerServiceTest.Dump_007 begin ====== ");
     std::vector<std::string> argsInStr;
     std::string result;
+    ASSERT_NE(workSchedulerService_->workPolicyManager_, nullptr);
+    workSchedulerService_->workPolicyManager_->watchdogIdMap_.clear();
+
     argsInStr.push_back("-x");
     argsInStr.push_back("1");
     argsInStr.push_back("1");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_EQ(result.empty(), false);
+    EXPECT_EQ(result, "params error");
 
     argsInStr.clear();
     result.clear();
@@ -681,7 +751,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_007, TestSize.Level1)
     argsInStr.push_back("p");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_EQ(result.empty(), false);
+    EXPECT_EQ(result, "BussinessError:The UID has no matchingt work.");
 
     argsInStr.clear();
     result.clear();
@@ -690,7 +760,7 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_007, TestSize.Level1)
     argsInStr.push_back("r");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_EQ(result.empty(), false);
+    EXPECT_EQ(result, "BussinessError:The UID has no matchingt work.");
 
     argsInStr.clear();
     result.clear();
@@ -698,7 +768,10 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_007, TestSize.Level1)
     argsInStr.push_back("1");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
     WS_HILOGI("%{public}s", result.c_str());
-    EXPECT_EQ(result.empty(), false);
+    EXPECT_EQ(result, "Set cpu success.");
+    auto workPolicyManager = workSchedulerService_->GetWorkPolicyManager();
+    ASSERT_NE(workPolicyManager, nullptr);\
+    EXPECT_EQ(workPolicyManager->GetDumpSetCpuUsage(), 1);
     WS_HILOGI("====== WorkSchedulerServiceTest.Dump_007 end ====== ");
 }
 
@@ -713,11 +786,12 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_008, TestSize.Level1)
     WS_HILOGI("====== WorkSchedulerServiceTest.Dump_008 begin ====== ");
     std::vector<std::string> argsInStr;
     std::string result;
-    argsInStr.push_back("-t");
-    argsInStr.push_back("bundlename");
-    argsInStr.push_back("abilityname");
+    argsInStr.push_back("-h");
     workSchedulerService_->DumpProcessForUserMode(argsInStr, result);
-    EXPECT_EQ(result.empty(), true);
+    WS_HILOGI("%{public}s, result.c_str()");
+    EXPECT_EQ(result.find("usage: workscheduler dump [<options>]\n"), 0);
+    EXPECT_NE(result.find("-t (bundleName) (abilityName)"), std::string::npos);
+    EXPECT_NE(result.find("-s (saId) (uId)"), std::string::npos);
     WS_HILOGI("====== WorkSchedulerServiceTest.Dump_008 end ====== ");
 }
 
@@ -734,13 +808,19 @@ HWTEST_F(WorkSchedulerServiceTest, Dump_009, TestSize.Level1)
     std::string result;
     argsInStr.push_back("-r");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
+    WS_HILOGI("%{public}s", result.c_str());
+    EXPECT_EQ(result, "Restore params success.");
 
     argsInStr.clear();
     result.clear();
     argsInStr.push_back("-thermalLevel");
     argsInStr.push_back("1");
     workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
-    EXPECT_EQ(result.empty(), false);
+    WS_HILOGI("%{public}s", result.c_str());
+    EXPECT_EQ(result, "Set thermal level success.");
+    auto workPolicyManager = workSchedulerService_->GetWorkPolicyManager();
+    ASSERT_NE(workPolicyManager, nullptr);
+    EXPECT_EQ(workPolicyManager->GetDumpSetThermalLevel(), 1);
     WS_HILOGI("====== WorkSchedulerServiceTest.Dump_009 end ====== ");
 }
 
@@ -909,10 +989,11 @@ HWTEST_F(WorkSchedulerServiceTest, UpdateWorkBeforeRealStart_001, TestSize.Level
     workSchedulerService_->UpdateWorkBeforeRealStart(workStatus);
 
     std::shared_ptr<Condition> repeatCycle = std::make_shared<Condition>();
-    repeatCycle->boolVal = true;
+    repeatCycle->boolVal = false;
+    repeatCycle->intVal = 3;
     workStatus->conditionMap_.emplace(WorkCondition::Type::TIMER, repeatCycle);
     workSchedulerService_->UpdateWorkBeforeRealStart(workStatus);
-    EXPECT_TRUE(repeatCycle->intVal == 0);
+    EXPECT_EQ(repeatCycle->intVal, 2);
 }
 
 /**
@@ -1043,9 +1124,11 @@ HWTEST_F(WorkSchedulerServiceTest, DumpExemptionBundles_001, TestSize.Level1)
  */
 HWTEST_F(WorkSchedulerServiceTest, DumpExemptionBundles_002, TestSize.Level1)
 {
+    workSchedulerService_->exemptionBundles_.clear();
     workSchedulerService_->exemptionBundles_.insert("com.demo.bundle1");
     std::string ret = workSchedulerService_->DumpExemptionBundles();
-    EXPECT_FALSE(ret.empty());
+    EXPECT_EQ(ret, "com.demo.bundle1 ");
+    workSchedulerService_->exemptionBundles_.clear();
 }
 
 /**
@@ -2134,9 +2217,12 @@ HWTEST_F(WorkSchedulerServiceTest, StopDeepIdleWorks_NoWorks_001, TestSize.Level
 HWTEST_F(WorkSchedulerServiceTest, HandleDeepIdleMsg_NotReady_001, TestSize.Level1)
 {
     workSchedulerService_->ready_ = false;
-    auto before = DelayedSingleton<DataManager>::GetInstance()->GetDeepIdle();
+    auto oldFunc = SaWorkIntfManager::GetInstance().onConditionChanged_;
+    SaWorkIntfManager::GetInstance().onConditionChanged_ = CaptureDeepIdleCondition;
+    g_deepIdleConditionCallCount = 0;
     workSchedulerService_->HandleDeepIdleMsg(0);
-    EXPECT_EQ(DelayedSingleton<DataManager>::GetInstance()->GetDeepIdle(), before);
+    EXPECT_EQ(g_deepIdleConditionCallCount, 0);
+    SaWorkIntfManager::GetInstance().onConditionChanged_ = oldFunc;
 }
 
 /**
@@ -2258,10 +2344,16 @@ HWTEST_F(WorkSchedulerServiceTest, HandleDeepIdleMsg_Ready_001, TestSize.Level1)
     if (workSchedulerService_->workQueueManager_ == nullptr) {
         workSchedulerService_->workQueueManager_ = std::make_shared<WorkQueueManager>(workSchedulerService_);
     }
-    DelayedSingleton<DataManager>::GetInstance()->SetDeepIdle(false);
+    auto oldFunc = SaWorkIntfManager::GetInstance().onConditionChanged_;
+    SaWorkIntfManager::GetInstance().onConditionChanged_ = CaptureDeepIdleCondition;
+    g_deepIdleConditionCallCount = 0; 
     workSchedulerService_->HandleDeepIdleMsg(0);
-    EXPECT_EQ(DelayedSingleton<DataManager>::GetInstance()->GetDeepIdle(), false);
-    DelayedSingleton<DataManager>::GetInstance()->SetDeepIdle(false);
+    EXPECT_EQ(g_deepIdleConditionCallCount, 1);
+    EXPECT_EQ(g_deepIdleConditionType, WorkCondition::Type::DEEP_IDLE);
+    ASSERT_NE(g_deepIdleCondition, nullptr);
+    EXPECT_EQ(g_deepIdleCondition->enumVal, 0);
+    EXPECT_TRUE(g_deepIdleCondition->boolVal);
+    SaWorkIntfManager::GetInstance().onConditionChanged_ = oldFunc;
 }
 
 /**
@@ -2275,9 +2367,16 @@ HWTEST_F(WorkSchedulerServiceTest, HandleDeepIdleMsg_Ready_002, TestSize.Level1)
     if (workSchedulerService_->workQueueManager_ == nullptr) {
         workSchedulerService_->workQueueManager_ = std::make_shared<WorkQueueManager>(workSchedulerService_);
     }
-    DelayedSingleton<DataManager>::GetInstance()->SetDeepIdle(false);
+    auto oldFunc = SaWorkIntfManager::GetInstance().onConditionChanged_;
+    SaWorkIntfManager::GetInstance().onConditionChanged_ = CaptureDeepIdleCondition;
+    g_deepIdleConditionCallCount = 0; 
     workSchedulerService_->HandleDeepIdleMsg(500);
-    EXPECT_EQ(DelayedSingleton<DataManager>::GetInstance()->GetDeepIdle(), false);
+    EXPECT_EQ(g_deepIdleConditionCallCount, 1);
+    EXPECT_EQ(g_deepIdleConditionType, WorkCondition::Type::DEEP_IDLE);
+    ASSERT_NE(g_deepIdleCondition, nullptr);
+    EXPECT_EQ(g_deepIdleCondition->enumVal, 500);
+    EXPECT_TRUE(g_deepIdleCondition->boolVal);
+    SaWorkIntfManager::GetInstance().onConditionChanged_ = oldFunc;
 }
 
 /**

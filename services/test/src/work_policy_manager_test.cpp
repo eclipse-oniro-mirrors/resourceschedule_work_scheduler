@@ -19,6 +19,7 @@
 
 #include "work_scheduler_service.h"
 #include "work_policy_manager.h"
+#include "work_queue_manager.h"
 #include "work_status.h"
 #include "work_sched_errors.h"
 #include "work_sched_utils.h"
@@ -101,6 +102,7 @@ HWTEST_F(WorkPolicyManagerTest, CheckWorkToRun_001, TestSize.Level1)
     workSchedulerService->eventRunner_ = runner;
     auto handler = std::make_shared<WorkEventHandler>(runner, workSchedulerService);
     workSchedulerService->handler_ = handler;
+    workSchedulerService->workQueueManager_ = std::make_shared<WorkQueueManager>(workSchedulerService);
     auto workPolicyManager = std::make_shared<WorkPolicyManager>(workSchedulerService);
     workPolicyManager->handler_ = handler;
     workPolicyManager->workConnManager_ = std::make_shared<WorkConnManager>();
