@@ -46,7 +46,9 @@ ohos_shared_library("workschedclient") {
   ]
   output_values = get_target_outputs(":work_sched_service_interface")
   sources = [
+    "${worksched_frameworks_path}/src/base_work_info.cpp",
     "${worksched_frameworks_path}/src/work_info.cpp",
+    "${worksched_frameworks_path}/src/sa_work_info.cpp",
     "${worksched_frameworks_path}/src/workscheduler_srv_client.cpp",
     "${worksched_frameworks_path}/src/background_loader_task_info.cpp",
     "${worksched_frameworks_path}/src/frequency_info.cpp",

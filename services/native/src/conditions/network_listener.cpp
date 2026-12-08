@@ -133,6 +133,9 @@ NetworkListener::~NetworkListener()
 
 bool NetworkListener::Start()
 {
+    if (commonEventSubscriber != nullptr) {
+        return true;
+    }
     WS_HILOGI("NetworkListener start");
     this->commonEventSubscriber = CreateNetworkEventSubscriber(*this);
     return EventFwk::CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);

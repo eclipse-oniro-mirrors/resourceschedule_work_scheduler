@@ -18,6 +18,7 @@ config("worksched_private_config") {
     "${worksched_service_path}/zidl/include",
     "${worksched_frameworks_path}/extension/include",
     "${worksched_service_path}/plugin/include",
+    "${worksched_service_path}/sa/include",
   ]
 }
 
@@ -76,6 +77,7 @@ ohos_shared_library("workschedservice") {
     "native/src/work_scheduler_service.cpp",
     "native/src/work_standby_state_change_callback.cpp",
     "native/src/work_status.cpp",
+    "sa/src/sa_work_intf_manager.cpp",
     "plugin/src/work_sched_plugin_mgr.cpp",
     "plugin/src/background_task_observer_plugin_adapter.cpp",
     "native/src/background_loader/background_loader_adapter.cpp",
@@ -216,6 +218,7 @@ ohos_static_library("workschedservice_static") {
     "native/src/work_scheduler_service.cpp",
     "native/src/work_standby_state_change_callback.cpp",
     "native/src/work_status.cpp",
+    "sa/src/sa_work_intf_manager.cpp",
     "plugin/src/work_sched_plugin_mgr.cpp",
     "plugin/src/background_task_observer_plugin_adapter.cpp",
     "native/src/background_loader/background_loader_adapter.cpp",

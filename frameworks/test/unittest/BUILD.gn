@@ -139,6 +139,34 @@ ohos_unittest("FrequencyInfoTest") {
   subsystem_name = "resourceschedule"
 }
 
+ohos_unittest("SaWorkInfoTest") {
+  module_out_path = module_output_path
+
+  cflags_cc = [
+    "-Dprivate=public",
+    "-Dprotected=public",
+  ]
+
+  sources = [ "src/sa_work_info_test.cpp" ]
+  include_dirs = [ "include" ]
+  cflags = []
+  if (target_cpu == "arm") {
+    cflags += [ "-DBINDER_IPC_32BIT" ]
+  }
+
+  deps = [
+    "${worksched_frameworks_path}:workschedclient",
+    "${worksched_utils_path}:workschedutils",
+  ]
+  external_deps = [
+    "ability_base:want",
+    "c_utils:utils",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+    "ipc:ipc_core",
+  ]
+}
+
 group("workinfotest") {
   testonly = true
 
@@ -147,5 +175,6 @@ group("workinfotest") {
     ":WorkSchedulerWorkInfoTest",
     ":BackgroundLoaderTaskInfoTest",
     ":FrequencyInfoTest",
+    ":SaWorkInfoTest",
   ]
 }

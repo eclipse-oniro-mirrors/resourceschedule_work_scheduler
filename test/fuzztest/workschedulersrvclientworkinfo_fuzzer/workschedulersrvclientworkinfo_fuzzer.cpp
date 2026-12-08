@@ -24,6 +24,7 @@
 
 #include "work_condition.h"
 #include "work_info.h"
+#include "sa_work_info.h"
 #include "workscheduler_srv_client.h"
 
 using namespace OHOS::WorkScheduler;
@@ -160,7 +161,10 @@ void FuzzWorkSchedulerClient(const uint8_t *data, size_t size)
     (void)client.StopWorkForInner(workInfo, needCancel);
     (void)client.StopWork(workInfo);
     (void)client.StopAndCancelWork(workInfo);
-    (void)client.StopWorkForSA(ConsumeInt32(data, size, pos));
+    SaWorkInfo saWorkInfo;
+    saWorkInfo.RefreshSaId(ConsumeInt32(data, size, pos));
+    (void)client.StopWorkForSA(saWorkInfo,
+        (ConsumeByte(data, size, pos) & 1U) != 0, (ConsumeByte(data, size, pos) & 1U) != 0);
     (void)client.StopAndClearWorks();
 }
 } // namespace OHOS

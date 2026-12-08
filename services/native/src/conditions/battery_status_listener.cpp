@@ -65,6 +65,9 @@ BatteryStatusListener::~BatteryStatusListener()
 
 bool BatteryStatusListener::Start()
 {
+    if (commonEventSubscriber != nullptr) {
+        return true;
+    }
     WS_HILOGD("Battery status listener start.");
     this->commonEventSubscriber = CreateBatteryEventSubscriber(*this);
     return EventFwk::CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);

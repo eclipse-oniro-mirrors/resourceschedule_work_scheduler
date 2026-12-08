@@ -64,6 +64,9 @@ StorageListener::~StorageListener()
 
 bool StorageListener::Start()
 {
+    if (commonEventSubscriber != nullptr) {
+        return true;
+    }
     WS_HILOGI("Storage listener start");
     this->commonEventSubscriber = CreateStorageEventSubscriber(*this);
     return EventFwk::CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);
