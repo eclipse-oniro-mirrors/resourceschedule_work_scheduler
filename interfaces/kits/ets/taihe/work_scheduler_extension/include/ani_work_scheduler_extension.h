@@ -92,28 +92,6 @@ public:
     void OnWorkStop(WorkInfo& workInfo) override;
 
 private:
-    struct WorkInfoSnapshot {
-        int32_t workId = 0;
-        std::string bundleName;
-        std::string abilityName;
-        bool isPersisted = false;
-        bool isPerformanceSensitive = false;
-        WorkCondition::Network networkType = WorkCondition::Network::NETWORK_UNKNOWN;
-        WorkCondition::Charger charger = WorkCondition::Charger::CHARGING_UNKNOWN;
-        int32_t batteryLevel = 0;
-        WorkCondition::BatteryStatus batteryStatus = WorkCondition::BatteryStatus::BATTERY_UNKNOWN;
-        WorkCondition::Storage storageLevel = WorkCondition::Storage::STORAGE_UNKNOWN;
-        int32_t timeInterval = 0;
-        bool isRepeat = false;
-        int32_t cycleCount = 0;
-        WorkCondition::DeepIdle deepIdle = WorkCondition::DeepIdle::DEEP_IDLE_UNKNOWN;
-        std::string extrasStr;
-        bool getExtrasRet = false;
-    };
-
-    void OnWorkEventImpl(WorkInfo& workInfo, const char* event);
-    WorkInfoSnapshot BuildSnapshot(const WorkInfo& workInfo);
-    void DispatchWorkEvent(const WorkInfoSnapshot& snapshot, const char* event);
     bool CallObjectMethod(const char* name, const char* signature, ...);
     void BindContext(ani_env* env, std::shared_ptr<AAFwk::Want> want,
         const std::shared_ptr<AbilityRuntime::OHOSApplication> &application);

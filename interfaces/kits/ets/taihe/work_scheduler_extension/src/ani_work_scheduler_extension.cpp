@@ -219,83 +219,96 @@ bool AniWorkSchedulerExtension::CallObjectMethod(const char* name, const char* s
 
 void AniWorkSchedulerExtension::OnWorkStart(WorkInfo& workInfo)
 {
+    if (handler_ == nullptr) {
+        WS_HILOGE("handler_ nullptr");
+        return;
+    }
+    WS_HILOGI("begin OnWorkStart.");
+    WorkInfo workInfoSnapshot = workInfo;
     WorkSchedulerExtension::OnWorkStart(workInfo);
-    OnWorkEventImpl(workInfo, "onWorkStart");
+    std::weak_ptr<AniWorkSchedulerExtension> weakThis =
+        std::static_pointer_cast<AniWorkSchedulerExtension>(shared_from_this());
+    auto task = [=, workInfo = std::move(workInfoSnapshot)]() {
+        auto strongThis = weakThis.lock();
+        if (strongThis == nullptr) {
+            WS_HILOGE("AniWorkSchedulerExtension has been destroyed, skip onWorkStart");
+            return;
+        }
+        auto env = etsRuntime_.GetAniEnv();
+        ani_object workInfoObject = WrapWorkInfo(env);
+        if (workInfoObject == nullptr) {
+            WS_HILOGE("WrapNotificationInfo failed");
+            return;
+        }
+        std::string extrasStr;
+        bool getExtrasRet = GetExtrasJsonStr(workInfo, extrasStr);
+        SetCommonInfo(env, workInfoObject, workInfo.GetWorkId(),
+            workInfo.GetBundleName(), workInfo.GetAbilityName());
+        SetExtrasInfo(env, workInfoObject, getExtrasRet, extrasStr);
+        SetPersistedInfo(env, workInfoObject, workInfo.IsPersisted());
+        SetPerformanceSensitiveInfo(env, workInfoObject, workInfo.IsPerformanceSensitive());
+        SetNetWorkInfo(env, workInfoObject, workInfo.GetNetworkType());
+        SetChargerTypeInfo(env, workInfoObject, workInfo.GetChargerType());
+        SetBatteryInfo(env, workInfoObject, workInfo.GetBatteryLevel(), workInfo.GetBatteryStatus());
+        SetStorageInfo(env, workInfoObject, workInfo.GetStorageLevel());
+        SetDeepIdleInfo(env, workInfoObject, workInfo.GetDeepIdle());
+        uint32_t timeInterval = workInfo.GetTimeInterval();
+        if (timeInterval > 0) {
+            SetRepeatInfo(env, workInfoObject, workInfo.IsRepeat(), timeInterval, workInfo.GetCycleCount());
+        }
+        if (!CallObjectMethod("onWorkStart", nullptr, workInfoObject)) {
+            return;
+        }
+    };
+    handler_->PostTask(task);
+    WS_HILOGD("OnWorkStart end.");
 }
 
 void AniWorkSchedulerExtension::OnWorkStop(WorkInfo& workInfo)
-{
-    WorkSchedulerExtension::OnWorkStop(workInfo);
-    OnWorkEventImpl(workInfo, "onWorkStop");
-}
-
-void AniWorkSchedulerExtension::OnWorkEventImpl(WorkInfo& workInfo, const char* event)
 {
     if (handler_ == nullptr) {
         WS_HILOGE("handler_ nullptr");
         return;
     }
-    WS_HILOGD("begin %{public}s.", event);
-    WorkInfoSnapshot snapshot = BuildSnapshot(workInfo);
+    WS_HILOGI("begin OnWorkStop.");
+    WorkInfo workInfoSnapshot = workInfo;
+    WorkSchedulerExtension::OnWorkStop(workInfo);
     std::weak_ptr<AniWorkSchedulerExtension> weakThis =
         std::static_pointer_cast<AniWorkSchedulerExtension>(shared_from_this());
-    auto task = [=]() {
-        auto self = weakThis.lock();
-        if (self == nullptr) {
-            WS_HILOGW("AniWorkSchedulerExtension destroyed, discard %{public}s.", event);
+    auto task = [=, workInfo = std::move(workInfoSnapshot)]() {
+        auto strongThis = weakThis.lock();
+        if (strongThis == nullptr) {
+            WS_HILOGE("AniWorkSchedulerExtension has been destroyed, skip onWorkStop");
             return;
         }
-        self->DispatchWorkEvent(snapshot, event);
+        auto env = etsRuntime_.GetAniEnv();
+        ani_object workInfoObject = WrapWorkInfo(env);
+        if (workInfoObject == nullptr) {
+            WS_HILOGE("WrapNotificationInfo failed");
+            return;
+        }
+        std::string extrasStr;
+        bool getExtrasRet = GetExtrasJsonStr(workInfo, extrasStr);
+        SetCommonInfo(env, workInfoObject, workInfo.GetWorkId(),
+            workInfo.GetBundleName(), workInfo.GetAbilityName());
+        SetExtrasInfo(env, workInfoObject, getExtrasRet, extrasStr);
+        SetPersistedInfo(env, workInfoObject, workInfo.IsPersisted());
+        SetPerformanceSensitiveInfo(env, workInfoObject, workInfo.IsPerformanceSensitive());
+        SetNetWorkInfo(env, workInfoObject, workInfo.GetNetworkType());
+        SetChargerTypeInfo(env, workInfoObject, workInfo.GetChargerType());
+        SetBatteryInfo(env, workInfoObject, workInfo.GetBatteryLevel(), workInfo.GetBatteryStatus());
+        SetStorageInfo(env, workInfoObject, workInfo.GetStorageLevel());
+        SetDeepIdleInfo(env, workInfoObject, workInfo.GetDeepIdle());
+        uint32_t timeInterval = workInfo.GetTimeInterval();
+        if (timeInterval > 0) {
+            SetRepeatInfo(env, workInfoObject, workInfo.IsRepeat(), timeInterval, workInfo.GetCycleCount());
+        }
+        if (!CallObjectMethod("onWorkStop", nullptr, workInfoObject)) {
+            return;
+        }
     };
     handler_->PostTask(task);
-    WS_HILOGD("%{public}s end.", event);
-}
-
-AniWorkSchedulerExtension::WorkInfoSnapshot AniWorkSchedulerExtension::BuildSnapshot(const WorkInfo& workInfo)
-{
-    WorkInfoSnapshot snapshot;
-    snapshot.workId = workInfo.GetWorkId();
-    snapshot.bundleName = workInfo.GetBundleName();
-    snapshot.abilityName = workInfo.GetAbilityName();
-    snapshot.isPersisted = workInfo.IsPersisted();
-    snapshot.isPerformanceSensitive = workInfo.IsPerformanceSensitive();
-    snapshot.networkType = workInfo.GetNetworkType();
-    snapshot.charger = workInfo.GetChargerType();
-    snapshot.batteryLevel = workInfo.GetBatteryLevel();
-    snapshot.batteryStatus = workInfo.GetBatteryStatus();
-    snapshot.storageLevel = workInfo.GetStorageLevel();
-    snapshot.timeInterval = static_cast<int32_t>(workInfo.GetTimeInterval());
-    snapshot.isRepeat = workInfo.IsRepeat();
-    snapshot.cycleCount = workInfo.GetCycleCount();
-    snapshot.deepIdle = workInfo.GetDeepIdle();
-    snapshot.getExtrasRet = GetExtrasJsonStr(workInfo, snapshot.extrasStr);
-    return snapshot;
-}
-
-void AniWorkSchedulerExtension::DispatchWorkEvent(const WorkInfoSnapshot& snapshot, const char* event)
-{
-    auto env = etsRuntime_.GetAniEnv();
-    ani_object workInfoObject = WrapWorkInfo(env);
-    if (workInfoObject == nullptr) {
-        WS_HILOGE("WrapNotificationInfo failed");
-        return;
-    }
-
-    SetCommonInfo(env, workInfoObject, snapshot.workId, snapshot.bundleName, snapshot.abilityName);
-    SetExtrasInfo(env, workInfoObject, snapshot.getExtrasRet, snapshot.extrasStr);
-    SetPersistedInfo(env, workInfoObject, snapshot.isPersisted);
-    SetPerformanceSensitiveInfo(env, workInfoObject, snapshot.isPerformanceSensitive);
-    SetNetWorkInfo(env, workInfoObject, snapshot.networkType);
-    SetChargerTypeInfo(env, workInfoObject, snapshot.charger);
-    SetBatteryInfo(env, workInfoObject, snapshot.batteryLevel, snapshot.batteryStatus);
-    SetStorageInfo(env, workInfoObject, snapshot.storageLevel);
-    SetDeepIdleInfo(env, workInfoObject, snapshot.deepIdle);
-    if (snapshot.timeInterval > 0) {
-        SetRepeatInfo(env, workInfoObject, snapshot.isRepeat, snapshot.timeInterval, snapshot.cycleCount);
-    }
-    if (!CallObjectMethod(event, nullptr, workInfoObject)) {
-        return;
-    }
+    WS_HILOGD("OnWorkStop end.");
 }
 
 ani_object AniWorkSchedulerExtension::WrapWorkInfo(ani_env* env)
