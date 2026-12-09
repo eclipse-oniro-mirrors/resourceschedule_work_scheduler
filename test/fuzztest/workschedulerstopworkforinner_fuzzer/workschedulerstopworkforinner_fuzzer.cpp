@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2024 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -16,109 +16,101 @@
 #include "workschedulerstopworkforinner_fuzzer.h"
 
 #include <cstdint>
-#include <cstring>
-
-#include "securec.h"
-
 #include "iwork_sched_service.h"
 #include "work_scheduler_service.h"
+#include "work_sched_common.h"
 #include "work_condition.h"
-#include "work_queue_manager.h"
-#include "work_policy_manager.h"
-#include "work_conn_manager.h"
 
 void OHOS::RefBase::DecStrongRef(void const* obj) {}
 
-namespace OHOS {
-namespace WorkScheduler {
 namespace {
-constexpr int32_t DEFAULT_UID = 10008;
-}
-
-bool WorkSchedulerService::GetUidByBundleName(const std::string &bundleName, int32_t &uid)
-{
-    (void)bundleName;
-    uid = DEFAULT_UID;
-    return true;
-}
-
-namespace {
-const std::u16string WORK_SCHEDULER_STUB_TOKEN = u"ohos.workscheduler.iworkschedservice";
-std::shared_ptr<WorkSchedulerService> g_workSchedulerService;
-
-int32_t FuzzInt32(const uint8_t* data, size_t size)
-{
-    if (data == nullptr || size < sizeof(int32_t)) {
-        return 0;
-    }
-    int32_t value = 0;
-    memcpy_s(&value, sizeof(value), data, sizeof(value));
-    return value;
-}
-
-WorkInfo BuildFuzzWorkInfo(const uint8_t* data, size_t size)
-{
-    WorkInfo workInfo;
-    workInfo.SetWorkId(FuzzInt32(data, size));
-    workInfo.SetElement("fuzz_bundle", "fuzz_ability");
-    workInfo.SetIsInnerApply(true);
-    workInfo.RequestStorageLevel(WorkCondition::Storage::STORAGE_LEVEL_LOW_OR_OKAY);
-    workInfo.RefreshUid(FuzzInt32(data, size));
-    return workInfo;
-}
-
-void InitService()
-{
-    g_workSchedulerService = DelayedSingleton<WorkSchedulerService>::GetInstance();
-    g_workSchedulerService->OnStart();
-    g_workSchedulerService->InitWorkSchedPluginMgr();
-    if (!g_workSchedulerService->ready_) {
-        g_workSchedulerService->ready_ = true;
-    }
-    if (g_workSchedulerService->workQueueManager_ == nullptr) {
-        g_workSchedulerService->workQueueManager_ =
-            std::make_shared<WorkQueueManager>(g_workSchedulerService);
-    }
-    if (g_workSchedulerService->workPolicyManager_ == nullptr) {
-        g_workSchedulerService->workPolicyManager_ =
-            std::make_shared<WorkPolicyManager>(g_workSchedulerService);
-        g_workSchedulerService->workPolicyManager_->Init(g_workSchedulerService->eventRunner_);
-    }
-    if (g_workSchedulerService->workPolicyManager_->workConnManager_ == nullptr) {
-        g_workSchedulerService->workPolicyManager_->workConnManager_ = std::make_shared<WorkConnManager>();
-    }
-    if (g_workSchedulerService->checkBundle_) {
-        g_workSchedulerService->checkBundle_ = false;
-    }
-}
+    const int32_t FUZZ_SUCCESS = 0;
 } // namespace
 
-bool DoSomethingInterestingWithMyAPI(const uint8_t* data, size_t size)
-{
-    MessageParcel dataMessageParcel;
-    dataMessageParcel.WriteInterfaceToken(WORK_SCHEDULER_STUB_TOKEN);
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(IWorkSchedServiceIpcCode::COMMAND_STOP_WORK_FOR_INNER);
-    WorkInfo workInfo = BuildFuzzWorkInfo(data, size);
-    if (!dataMessageParcel.WriteParcelable(&workInfo)) {
-        return false;
-    }
-    bool needCancel = (size > 0) && ((data[0] & 1) != 0);
-    if (!dataMessageParcel.WriteBool(needCancel)) {
-        return false;
-    }
-    InitService();
-    g_workSchedulerService->AddWorkInner(workInfo);
-    g_workSchedulerService->OnRemoteRequest(code, dataMessageParcel, reply, option);
-    g_workSchedulerService->OnStop();
-    return true;
-}
-} // namespace WorkScheduler
-} // namespace OHOS
+namespace OHOS {
+namespace WorkScheduler {
+    const std::u16string WORK_SCHEDULER_STUB_TOKEN = u"ohos.workscheduler.iworkschedservice";
+    static std::shared_ptr<WorkSchedulerService> workSchedulerService_;
+    const int32_t DEFAULT_UID = 20008;
+    const int32_t DEFAULT_WORK_ID = 10000;
+    const size_t INT32_SIZE = sizeof(int32_t);
+    const int32_t BOOL_MODULO = 2;
+    const size_t FIRST_BYTE_INDEX = 0;
+    const size_t PARCEL_START_POSITION = 0;
 
+    bool WorkSchedulerService::GetUidByBundleName(const std::string &bundleName, int32_t &uid)
+    {
+        return true;
+    }
+
+    WorkInfo CreateWorkInfoForStop(const uint8_t* data, size_t size)
+    {
+        WorkInfo workInfo = WorkInfo();
+        if (size < INT32_SIZE) {
+            workInfo.SetWorkId(DEFAULT_WORK_ID);
+            workInfo.SetElement("bundleName", "MainWorkSchedulerAbility");
+            workInfo.RefreshUid(DEFAULT_UID);
+            return workInfo;
+        }
+
+        int32_t workId = *(reinterpret_cast<const int32_t*>(data));
+        workInfo.SetWorkId(workId);
+        workInfo.SetElement("bundleName", "MainWorkSchedulerAbility");
+        workInfo.RefreshUid(DEFAULT_UID);
+        workInfo.SetIsInnerApply(true);
+
+        return workInfo;
+    }
+
+    bool DoSomethingInterestingWithMyAPI(const uint8_t* data, size_t size)
+    {
+        MessageParcel dataMessageParcel;
+        dataMessageParcel.WriteInterfaceToken(WORK_SCHEDULER_STUB_TOKEN);
+        dataMessageParcel.WriteBuffer(data, size);
+        dataMessageParcel.RewindRead(PARCEL_START_POSITION);
+        MessageParcel reply;
+        MessageOption option;
+        workSchedulerService_ = DelayedSingleton<WorkSchedulerService>::GetInstance();
+        uint32_t code = static_cast<int32_t>(IWorkSchedServiceIpcCode::COMMAND_STOP_WORK_FOR_INNER);
+
+        workSchedulerService_->OnStart();
+        workSchedulerService_->InitWorkSchedPluginMgr();
+        if (!workSchedulerService_->ready_) {
+            workSchedulerService_->ready_ = true;
+        }
+        if (workSchedulerService_->workQueueManager_ == nullptr) {
+            return false;
+        }
+        if (workSchedulerService_->checkBundle_) {
+            workSchedulerService_->checkBundle_ = false;
+        }
+
+        WorkInfo workInfo = CreateWorkInfoForStop(data, size);
+        if (!dataMessageParcel.WriteParcelable(&workInfo)) {
+            return false;
+        }
+
+        bool needCancel = (size > FIRST_BYTE_INDEX) ? (data[FIRST_BYTE_INDEX] % BOOL_MODULO == 0) : false;
+        if (!dataMessageParcel.WriteBool(needCancel)) {
+            return false;
+        }
+
+        workSchedulerService_->OnRemoteRequest(code, dataMessageParcel, reply, option);
+
+        workSchedulerService_->StopWorkForInner(workInfo, true);
+        workSchedulerService_->StopWorkForInner(workInfo, false);
+
+        workSchedulerService_->StopAndClearWorks();
+        workSchedulerService_->OnStop();
+        return true;
+    }
+} // WorkScheduler
+} // OHOS
+
+/* Fuzzer entry point */
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
+    /* Run your code on data */
     OHOS::WorkScheduler::DoSomethingInterestingWithMyAPI(data, size);
-    return 0;
+    return FUZZ_SUCCESS;
 }

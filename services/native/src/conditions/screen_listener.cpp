@@ -126,6 +126,9 @@ bool ScreenListener::Start()
         }
     }
     saIdTimeInfoMap_[DEFAULT_SA_ID] = SaTimerInfo(g_deepIdleScreenOffTimeMin.load(), 0);
+    if (commonEventSubscriber != nullptr) {
+        return true;
+    }
     this->commonEventSubscriber = CreateScreenEventSubscriber(*this);
     return EventFwk::CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);
 }

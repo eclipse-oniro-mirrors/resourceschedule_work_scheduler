@@ -15,6 +15,7 @@
 #include <hisysevent.h>
 #include <ipc_skeleton.h>
 
+#include "sa_work_intf_manager.h"
 #include "work_queue_manager.h"
 #include "work_scheduler_service.h"
 #include "work_sched_hilog.h"
@@ -44,6 +45,7 @@ bool WorkQueueManager::AddListener(WorkCondition::Type type, shared_ptr<IConditi
         return false;
     }
     listenerMap_.emplace(type, listener);
+    listener->Start();
     return true;
 }
 
@@ -94,9 +96,6 @@ bool WorkQueueManager::RemoveWork(shared_ptr<WorkStatus> workStatus)
         if (queueMap_.count(it.first) > 0) {
             queueMap_.at(it.first)->Remove(workStatus);
         }
-        if (queueMap_.count(it.first) == 0) {
-            StopListener(it.first);
-        }
     }
     return true;
 }
@@ -107,9 +106,6 @@ bool WorkQueueManager::CancelWork(shared_ptr<WorkStatus> workStatus)
     WS_HILOGD("workStatus ID: %{public}s", workStatus->workId_.c_str());
     for (auto it : queueMap_) {
         it.second->CancelWork(workStatus);
-        if (queueMap_.count(it.first) == 0) {
-            StopListener(it.first);
-        }
     }
     // Notify work remove event to battery statistics
     int32_t pid = IPCSkeleton::GetCallingPid();
@@ -267,6 +263,8 @@ void WorkQueueManager::OnConditionChanged(WorkCondition::Type conditionType,
         return;
     }
     handler->PostTask(task);
+    auto condition = WorkQueue::ParseCondition(conditionType, conditionVal);
+    SaWorkIntfManager::GetInstance().OnConditionChanged(conditionType, condition);
 }
 
 bool WorkQueueManager::StopAndClearWorks(list<shared_ptr<WorkStatus>> workList)

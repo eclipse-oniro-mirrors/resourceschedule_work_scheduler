@@ -835,5 +835,63 @@ HWTEST_F (WorkInfoTest, SetTriggerType001, Function | MediumTest | Level2)
     workInfo.SetTriggerType(1);
     EXPECT_EQ(workInfo.GetTriggerType(), 1);
 }
+
+/**
+ * @tc.name ParseFromJson002
+ * @tc.desc Test WorkInfo ParseFromJson with full fields.
+ * @tc.type FUNC
+ */
+HWTEST_F (WorkInfoTest, ParseFromJson002, Function | MediumTest | Level2)
+{
+    nlohmann::json root;
+    root["workId"] = 100;
+    root["uid"] = 200;
+    root["saId"] = 300;
+    root["residentSa"] = true;
+    root["bundleName"] = "test_bundle";
+    root["abilityName"] = "test_ability";
+    root["earliestStartTime"] = 5000;
+    root["createTime"] = 9999;
+    root["persisted"] = true;
+
+    WorkInfo workInfo;
+    bool res = workInfo.ParseFromJson(root);
+    EXPECT_TRUE(res);
+    EXPECT_EQ(workInfo.GetWorkId(), 100);
+    EXPECT_EQ(workInfo.GetUid(), 200);
+    EXPECT_EQ(workInfo.GetSaId(), 300);
+    EXPECT_TRUE(workInfo.IsResidentSa());
+    EXPECT_EQ(workInfo.GetBundleName(), "test_bundle");
+    EXPECT_EQ(workInfo.GetAbilityName(), "test_ability");
+    EXPECT_EQ(workInfo.GetEarliestStartTime(), 5000);
+    EXPECT_EQ(workInfo.GetCreateTime(), 9999);
+    EXPECT_TRUE(workInfo.IsPersisted());
+}
+
+/**
+ * @tc.name WorkInfoTest024
+ * @tc.desc Test WorkInfo Marshalling and Unmarshalling with base fields.
+ * @tc.type FUNC
+ */
+HWTEST_F (WorkInfoTest, WorkInfoTest024, Function | MediumTest | Level2)
+{
+    WorkInfo workInfo;
+    workInfo.SetWorkId(111);
+    workInfo.RefreshUid(222);
+    workInfo.RefreshSaId(333);
+    workInfo.SetElement("compat_bundle", "compat_ability");
+    workInfo.SetEarliestStartTime(8000);
+
+    MessageParcel data;
+    WRITE_PARCEL_WITHOUT_RET(data, Parcelable, &workInfo);
+    sptr<WorkInfo> workInfoRead = data.ReadStrongParcelable<WorkInfo>();
+    ASSERT_NE(workInfoRead, nullptr);
+    EXPECT_EQ(workInfoRead->GetWorkId(), 111);
+    EXPECT_EQ(workInfoRead->GetUid(), 222);
+    EXPECT_EQ(workInfoRead->GetSaId(), 333);
+    EXPECT_EQ(workInfoRead->GetBundleName(), "compat_bundle");
+    EXPECT_EQ(workInfoRead->GetAbilityName(), "compat_ability");
+    EXPECT_EQ(workInfoRead->GetEarliestStartTime(), 8000);
+}
 } // namespace WorkScheduler
 } // namespace OHOS

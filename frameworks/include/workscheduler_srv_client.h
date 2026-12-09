@@ -21,6 +21,7 @@
 #include <singleton.h>
 
 #include "iwork_sched_service.h"
+#include "sa_work_info.h"
 
 namespace OHOS {
 namespace WorkScheduler {
@@ -140,12 +141,22 @@ public:
     ErrCode SetWorkSchedulerConfig(const std::string &configData, int32_t sourceType);
 
     /**
-     * @brief Stop SA.
+     * @brief Start work for SA.
      *
-     * @param saId SA id.
+     * @param workInfo The info of SA work.
      * @return ErrCode ERR_OK on success, others on failure
      */
-    ErrCode StopWorkForSA(int32_t saId);
+    ErrCode StartWorkForSA(const SaWorkInfo& workInfo);
+
+    /**
+     * @brief Stop work for SA.
+     *
+     * @param workInfo The info of SA work.
+     * @param needCancel True if force stop.
+     * @param workDone True if work is done.
+     * @return ErrCode ERR_OK on success, others on failure
+     */
+    ErrCode StopWorkForSA(const SaWorkInfo& workInfo, bool needCancel, bool workDone);
 
     /**
      * @brief Register background loader task.

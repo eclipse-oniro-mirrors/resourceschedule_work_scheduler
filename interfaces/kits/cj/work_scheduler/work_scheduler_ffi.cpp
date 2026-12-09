@@ -207,10 +207,28 @@ extern "C" {
         errCode = ParseWorkInfoV2(workInfo, result);
         if (errCode != ERR_OK) {
             LOGE("WorkScheduler: CJ_GetWorkStatus ParseWorkInfoV2 failed %{public}d", errCode);
+            free(result.v1.bundleName);
+            result.v1.bundleName = nullptr;
+            free(result.v1.abilityName);
+            result.v1.abilityName = nullptr;
             return errCode;
         }
         LOGI("WorkScheduler: CJ_GetWorkStatus success");
         return errCode;
+    }
+
+    void ClearRetWorkInfoV2(RetWorkInfoV2& cwork)
+    {
+        free(cwork.v1.bundleName);
+        free(cwork.v1.abilityName);
+        if (cwork.parameters.head != nullptr) {
+            for (int64_t j = 0; j < cwork.parameters.size; j++) {
+                free(cwork.parameters.head[j].key);
+                free(cwork.parameters.head[j].value);
+            }
+            free(cwork.parameters.head);
+            cwork.parameters.head = nullptr;
+        }
     }
 
     RetArrRetWorkInfoV2 CJ_ObtainAllWorksV2()
@@ -237,6 +255,9 @@ extern "C" {
             errCode = ParseWorkInfoV2(workInfo, data[index]);
             if (errCode != ERR_OK) {
                 LOGE("CJ_ObtainAllWorksV2: ParseWorkInfoV2 failed %{public}d", errCode);
+                for (int i = 0; i <= index; i++) {
+                    ClearRetWorkInfoV2(data[i]);
+                }
                 free(data);
                 ret.code = errCode;
                 ret.size = 0;
@@ -474,11 +495,36 @@ extern "C" {
         *ptr = nullptr;
     }
 
+    int32_t WrapWantParamValue(const sptr<AAFwk::IInterface> iIt, int typeId, CParameters *p)
+    {
+        switch (typeId) {
+            case VALUE_TYPE_INT: {
+                p->valueType = INT_TYPE;
+                return InnerWrapWantParamsT<AAFwk::Integer, AAFwk::IInteger, int>(iIt, p);
+            }
+            case VALUE_TYPE_DOUBLE: {
+                p->valueType = F64_TYPE;
+                return InnerWrapWantParamsT<AAFwk::Double, AAFwk::IDouble, double>(iIt, p);
+            }
+            case VALUE_TYPE_BOOLEAN: {
+                p->valueType = BOOL_TYPE;
+                return InnerWrapWantParamsT<AAFwk::Boolean, AAFwk::IBoolean, bool>(iIt, p);
+            }
+            case VALUE_TYPE_STRING: {
+                p->valueType = STRING_TYPE;
+                return InnerWrapWantParamsString(iIt, p);
+            }
+            default: {
+                LOGE("parameters type not supported.");
+                return ERR_OK;
+            }
+        }
+    }
+
     int32_t g_convertToCArrParameters(std::map<std::string, sptr<AAFwk::IInterface>>& extrasMap,
         CArrParameters& arrParam)
     {
         ErrCode errCode = ERR_OK;
-        int typeId = VALUE_TYPE_NULL;
         int i = 0;
         int32_t mallocSize = static_cast<int32_t>(sizeof(CParameters) * arrParam.size);
         arrParam.head = static_cast<CParameters *>(malloc(mallocSize));
@@ -488,36 +534,13 @@ extern "C" {
             return errCode;
         }
         for (auto it : extrasMap) {
-            typeId = AAFwk::WantParams::GetDataType(it.second);
+            int typeId = AAFwk::WantParams::GetDataType(it.second);
             arrParam.head[i].key = MallocCString(it.first);
-            switch (typeId) {
-                case VALUE_TYPE_INT: {
-                    arrParam.head[i].valueType = INT_TYPE;
-                    errCode = InnerWrapWantParamsT<AAFwk::Integer, AAFwk::IInteger, int>(it.second, &arrParam.head[i]);
-                    break;
-                }
-                case VALUE_TYPE_DOUBLE: {
-                    arrParam.head[i].valueType = F64_TYPE;
-                    errCode = InnerWrapWantParamsT<AAFwk::Double, AAFwk::IDouble, double>(it.second, &arrParam.head[i]);
-                    break;
-                }
-                case VALUE_TYPE_BOOLEAN: {
-                    arrParam.head[i].valueType = BOOL_TYPE;
-                    errCode = InnerWrapWantParamsT<AAFwk::Boolean, AAFwk::IBoolean, bool>(it.second, &arrParam.head[i]);
-                    break;
-                }
-                case VALUE_TYPE_STRING: {
-                    arrParam.head[i].valueType = STRING_TYPE;
-                    errCode = InnerWrapWantParamsString(it.second, &arrParam.head[i]);
-                    break;
-                }
-                default: {
-                    LOGE("parameters type not supported.");
-                    break;
-                }
-            }
-
+            arrParam.head[i].value = nullptr;
+            errCode = WrapWantParamValue(it.second, typeId, &arrParam.head[i]);
             if (errCode == ERR_NO_MEMORY) {
+                free(arrParam.head[i].key);
+                arrParam.head[i].key = nullptr;
                 ClearParametersPtr(&arrParam.head, i, true);
                 return errCode;
             }
