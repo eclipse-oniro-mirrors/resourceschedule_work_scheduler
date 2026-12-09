@@ -252,7 +252,7 @@ void AniWorkSchedulerExtension::OnWorkStart(WorkInfo& workInfo)
         SetBatteryInfo(env, workInfoObject, workInfo.GetBatteryLevel(), workInfo.GetBatteryStatus());
         SetStorageInfo(env, workInfoObject, workInfo.GetStorageLevel());
         SetDeepIdleInfo(env, workInfoObject, workInfo.GetDeepIdle());
-        uint32_t timeInterval = workInfo.GetTimeInterval();
+        int32_t timeInterval = static_cast<int32_t>(workInfo.GetTimeInterval());
         if (timeInterval > 0) {
             SetRepeatInfo(env, workInfoObject, workInfo.IsRepeat(), timeInterval, workInfo.GetCycleCount());
         }
@@ -299,7 +299,7 @@ void AniWorkSchedulerExtension::OnWorkStop(WorkInfo& workInfo)
         SetBatteryInfo(env, workInfoObject, workInfo.GetBatteryLevel(), workInfo.GetBatteryStatus());
         SetStorageInfo(env, workInfoObject, workInfo.GetStorageLevel());
         SetDeepIdleInfo(env, workInfoObject, workInfo.GetDeepIdle());
-        uint32_t timeInterval = workInfo.GetTimeInterval();
+        int32_t timeInterval = static_cast<int32_t>(workInfo.GetTimeInterval());
         if (timeInterval > 0) {
             SetRepeatInfo(env, workInfoObject, workInfo.IsRepeat(), timeInterval, workInfo.GetCycleCount());
         }
