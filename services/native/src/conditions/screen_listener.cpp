@@ -34,7 +34,7 @@
 namespace OHOS {
 namespace WorkScheduler {
 
-static bool IsScreenOnOrUnlocked(const std::string $action)
+static bool IsScreenOnOrUnlocked(const std::string &action)
 {
 #ifdef CAR_PLATFORM
     if (action == EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_ON) {
@@ -103,7 +103,7 @@ std::shared_ptr<EventFwk::CommonEventSubscriber> CreateScreenEventSubscriber(Scr
 {
     EventFwk::MatchingSkills skill = EventFwk::MatchingSkills();
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_UNLOCKED);
-#ifdef
+#ifdef CAR_PLATFORM
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_ON);
 #endif
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_OFF);
