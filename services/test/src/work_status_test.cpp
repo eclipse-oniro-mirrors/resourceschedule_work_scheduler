@@ -857,6 +857,7 @@ HWTEST_F(WorkStatusTest, UpdateUidLastTimeMap_001, TestSize.Level1)
     workStatus_->s_uid_last_time_map.clear();
     workStatus_->uid_ = 1;
     workStatus_->UpdateUidLastTimeMap();
+    EXPECT_TRUE(workStatus_->s_uid_last_time_map.count(1) == 1);
     workStatus_->ClearUidLastTimeMap(1);
     EXPECT_TRUE(workStatus_->s_uid_last_time_map.empty());
 }

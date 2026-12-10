@@ -454,8 +454,16 @@ HWTEST_F(WorkQueueTest, Find_003, TestSize.Level1)
 HWTEST_F(WorkQueueTest, Find_004, TestSize.Level1)
 {
     workQueue_->ClearAll();
+    auto workInfo_ = WorkInfo();
+    workInfo_.SetWorkId(10);
+    workInfo_.SetElement("com.test.find", "FindAbility");
+    auto workStatus = std::make_shared<WorkStatus>(workInfo_, 1);
+    workQueue_->Push(workStatus);
     auto ret = workQueue_->Find("nonexistent_id");
     EXPECT_EQ(ret, nullptr);
+    auto hit = workQueue_->Find(workStatus->workId_);
+    ASSERT_NE(hit, nullptr);
+    EXPECT_EQ(hit->workId_, workStatus->workId_);
 }
 
 /**
@@ -642,15 +650,46 @@ HWTEST_F(WorkQueueTest, ParseCondition_Standby_001, TestSize.Level1)
 
 /**
  * @tc.name: FindSA_001
- * @tc.desc: Test WorkQueue FindSA returns nullptr when no SA work found.
+ * @tc.desc: Test WorkQueue FindSA returns nullptr when no SA work found, and returns the matched
+ *           SA work (with expected workId) when an SA task is pre-set.
  * @tc.type: FUNC
  * @tc.require: I8JBRY
  */
 HWTEST_F(WorkQueueTest, FindSA_001, TestSize.Level1)
 {
     workQueue_->ClearAll();
-    auto ret = workQueue_->FindSA(100);
-    EXPECT_EQ(ret, nullptr);
+    // Scenario 1: empty queue -> FindSA returns nullptr.
+    EXPECT_EQ(workQueue_->FindSA(100), nullptr);
+
+    // Scenario 2: only a non-SA work in queue -> FindSA still returns nullptr (IsSA filter).
+    auto nonSaWorkInfo = WorkInfo();
+    nonSaWorkInfo.SetWorkId(9401);
+    nonSaWorkInfo.SetElement("com.test.nonsa", "NonSaAbility");
+    auto nonSaStatus = std::make_shared<WorkStatus>(nonSaWorkInfo, 9401);
+    workQueue_->Push(nonSaStatus);
+    EXPECT_EQ(workQueue_->FindSA(401), nullptr);
+
+    // Scenario 3: pre-set an SA work -> FindSA returns it by saId, workId matches.
+    constexpr int32_t saId = 401;
+    constexpr int32_t expectWorkId = 9402;
+    auto saWorkInfo = WorkInfo();
+    saWorkInfo.SetWorkId(expectWorkId);
+    saWorkInfo.SetElement("com.test.sa", "SaAbility");
+    saWorkInfo.RefreshSaId(saId);
+    EXPECT_TRUE(saWorkInfo.IsSA());
+    auto saStatus = std::make_shared<WorkStatus>(saWorkInfo, 9402);
+    workQueue_->Push(saStatus);
+
+    auto found = workQueue_->FindSA(saId);
+    ASSERT_NE(found, nullptr);
+    EXPECT_TRUE(found->workInfo_->IsSA());
+    EXPECT_EQ(found->workInfo_->GetSaId(), saId);
+    EXPECT_EQ(found->workInfo_->GetWorkId(), expectWorkId);
+
+    // Scenario 4: FindSA with a mismatched saId returns nullptr.
+    EXPECT_EQ(workQueue_->FindSA(saId + 1), nullptr);
+
+    workQueue_->ClearAll();
 }
 
 /**
