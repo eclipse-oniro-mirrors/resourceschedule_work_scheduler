@@ -15,6 +15,6 @@
 
 sequenceable work_info..OHOS.WorkScheduler.WorkInfo;
 interface OHOS.WorkScheduler.IWorkScheduler {
-    void OnWorkStart([in] WorkInfo workInfo);
-    void OnWorkStop([in] WorkInfo workInfo);
+    [oneway] void OnWorkStart([in] WorkInfo workInfo);
+    [oneway] void OnWorkStop([in] WorkInfo workInfo);
 }

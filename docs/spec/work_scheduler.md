@@ -206,8 +206,8 @@ IDL 定义文件：`services/zidl/IWorkScheduler.idl`
 
 | 方法 | 说明 |
 |---|---|
-| `OnWorkStart` | 任务开始回调 |
-| `OnWorkStop` | 任务停止回调 |
+| `OnWorkStart` | 任务开始回调（`oneway` 异步，服务侧不等待回调返回） |
+| `OnWorkStop` | 任务停止回调（`oneway` 异步，服务侧不等待回调返回） |
 
 ## 数据模型
 
