@@ -151,13 +151,6 @@ void JsWorkSchedulerExtension::BindContext(napi_env env, napi_value obj)
         WS_HILOGE("init WorkSchedulerExtensionContext failed.");
         return;
     }
-    napi_coerce_to_native_binding_object(env, contextObj, DetachCallbackFunc,
-        AttachWorkSchedulerExtensionContext, workContext, nullptr);
-    WS_HILOGD("JsWorkSchedulerExtension init bind and set property.");
-    context->Bind(jsRuntime_, shellContextRef_.get());
-    napi_set_named_property(env, obj, "context", contextObj);
-    WS_HILOGD("Set JsWorkSchedulerExtension context pointer is nullptr or not:%{public}d",
-        context.get() == nullptr);
 
     napi_status status = napi_wrap(env, contextObj, workContext,
         [](napi_env env, void* data, void*) {
@@ -167,8 +160,15 @@ void JsWorkSchedulerExtension::BindContext(napi_env env, napi_value obj)
     if (status != napi_ok) {
         WS_HILOGE("WorkSchedulerExtension failed to wrap the context");
         delete workContext;
-        workContext = nullptr;
+        return;
     }
+    napi_coerce_to_native_binding_object(env, contextObj, DetachCallbackFunc,
+        AttachWorkSchedulerExtensionContext, workContext, nullptr);
+    WS_HILOGD("JsWorkSchedulerExtension init bind and set property.");
+    context->Bind(jsRuntime_, shellContextRef_.get());
+    napi_set_named_property(env, obj, "context", contextObj);
+    WS_HILOGD("Set JsWorkSchedulerExtension context pointer is nullptr or not:%{public}d",
+        context.get() == nullptr);
 }
 
 void JsWorkSchedulerExtension::OnStart(const AAFwk::Want& want)
