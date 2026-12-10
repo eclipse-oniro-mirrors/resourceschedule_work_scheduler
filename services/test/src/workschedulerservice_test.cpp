@@ -437,19 +437,16 @@ HWTEST_F(WorkSchedulerServiceTest, Datashare_001, TestSize.Level1)
     WS_HILOGI("====== test end ====== ");
 }
 
-HWTEST_F(WorkSchedulerServiceTest, ListenerStart_001, TestSize.Level1)
+namespace {
+struct EventDumpCase {
+    std::string eventType;
+    std::string eventValue;
+    std::string expected;
+    bool exact;
+};
+
+void VerifyEventPublisherDump()
 {
-    WS_HILOGI("====== ListenerStart_001 begin====== ");
-    for (auto pair : workSchedulerService_->workQueueManager_->listenerMap_)
-    {
-        pair.second->Start();
-    }
-    struct EventDumpCase {
-        std::string eventType;
-        std::string eventValue;
-        std::string expected;
-        bool exact;
-    };
     const std::string eventInfoText =
         "event info:\n"
         "    network wifi: publish COMMON_EVENT_CONNECTIVITY_CHANGE event(wifi).\n"
@@ -494,6 +491,17 @@ HWTEST_F(WorkSchedulerServiceTest, ListenerStart_001, TestSize.Level1)
                 << "unexpected dump for " << eventType << "/" << eventValue << ": " << result;
         }
     }
+}
+}
+
+HWTEST_F(WorkSchedulerServiceTest, ListenerStart_001, TestSize.Level1)
+{
+    WS_HILOGI("====== ListenerStart_001 begin====== ");
+    for (auto pair : workSchedulerService_->workQueueManager_->listenerMap_)
+    {
+        pair.second->Start();
+    }
+    VerifyEventPublisherDump();
     WS_HILOGI("====== ListenerStart_001 end ====== ");
 }
 

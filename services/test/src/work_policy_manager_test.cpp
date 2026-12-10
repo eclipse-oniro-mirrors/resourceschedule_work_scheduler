@@ -87,6 +87,35 @@ HWTEST_F(WorkPolicyManagerTest, RealStartWork_001, TestSize.Level1)
     EXPECT_FALSE(topWork->IsRunning());
 }
 
+static std::shared_ptr<WorkPolicyManager> CreateTestPolicyManager(std::shared_ptr<WorkEventHandler>& handler)
+{
+    auto workSchedulerService = std::make_shared<WorkSchedulerService>();
+    auto runner = AppExecFwk::EventRunner::Create("test_checkworktorun", AppExecFwk::ThreadMode::FFRT);
+    workSchedulerService->eventRunner_ = runner;
+    workSchedulerService->workQueueManager_ = std::make_shared<WorkQueueManager>(workSchedulerService);
+    handler = std::make_shared<WorkEventHandler>(runner, workSchedulerService);
+    workSchedulerService->handler_ = handler;
+    auto workPolicyManager = std::make_shared<WorkPolicyManager>(workSchedulerService);
+    workPolicyManager->handler_ = handler;
+    workPolicyManager->workConnManager_ = std::make_shared<WorkConnManager>();
+    return workPolicyManager;
+}
+
+static void FillRunningQueueToMax(std::shared_ptr<WorkPolicyManager>& manager, int32_t uid)
+{
+    manager->uidQueueMap_.clear();
+    auto runningQueue = std::make_shared<WorkQueue>();
+    for (int32_t i = 0; i < MAX_RUNNING_COUNT; i++) {
+        WorkInfo runningInfo;
+        runningInfo.SetWorkId(uid + i);
+        runningInfo.SetElement("com.test.running", "RunningAbility");
+        auto runningStatus = std::make_shared<WorkStatus>(runningInfo, uid);
+        runningStatus->MarkStatus(WorkStatus::Status::RUNNING);
+        runningQueue->Push(runningStatus);
+    }
+    manager->uidQueueMap_[uid] = runningQueue;
+}
+
 /**
  * @tc.name: CheckWorkToRun_001
  * @tc.desc: Test WorkPolicyManagerTest CheckWorkToRun reverts (does not start) a condition-ready
@@ -97,28 +126,11 @@ HWTEST_F(WorkPolicyManagerTest, RealStartWork_001, TestSize.Level1)
  */
 HWTEST_F(WorkPolicyManagerTest, CheckWorkToRun_001, TestSize.Level1)
 {
-    auto workSchedulerService = std::make_shared<WorkSchedulerService>();
-    auto runner = AppExecFwk::EventRunner::Create("test_checkworktorun", AppExecFwk::ThreadMode::FFRT);
-    workSchedulerService->eventRunner_ = runner;
-    workSchedulerService->workQueueManager_ = std::make_shared<WorkQueueManager>(workSchedulerService);
-    auto handler = std::make_shared<WorkEventHandler>(runner, workSchedulerService);
-    workSchedulerService->handler_ = handler;
-    auto workPolicyManager = std::make_shared<WorkPolicyManager>(workSchedulerService);
-    workPolicyManager->handler_ = handler;
-    workPolicyManager->workConnManager_ = std::make_shared<WorkConnManager>();
+    std::shared_ptr<WorkEventHandler> handler;
+    auto workPolicyManager = CreateTestPolicyManager(handler);
     const uint32_t retriggerMsg = static_cast<uint32_t>(WorkEventHandler::RETRIGGER_MSG);
-    workPolicyManager->uidQueueMap_.clear();
     constexpr int32_t runningUid = 70401;
-    auto runningQueue = std::make_shared<WorkQueue>();
-    for (int32_t i = 0; i < MAX_RUNNING_COUNT; i++) {
-        WorkInfo runningInfo;
-        runningInfo.SetWorkId(70401 + i);
-        runningInfo.SetElement("com.test.running", "RunningAbility");
-        auto runningStatus = std::make_shared<WorkStatus>(runningInfo, runningUid);
-        runningStatus->MarkStatus(WorkStatus::Status::RUNNING);
-        runningQueue->Push(runningStatus);
-    }
-    workPolicyManager->uidQueueMap_[runningUid] = runningQueue;
+    FillRunningQueueToMax(workPolicyManager, runningUid);
     ASSERT_EQ(workPolicyManager->GetRunningCount(), MAX_RUNNING_COUNT);
     workPolicyManager->conditionReadyQueue_->ClearAll();
     WorkInfo readyWorkInfo;
