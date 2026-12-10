@@ -120,7 +120,7 @@ bool UnwrapWantParams(napi_env env, napi_value param, AAFwk::WantParams &wantPar
         return false;
     }
     if (valueType == napi_undefined) {
-        WS_HILOGI("parameters not set.");
+        WS_HILOGD("parameters not set.");
         return true;
     } else if (valueType != napi_object) {
         WS_HILOGE("parameters should be {[key: string]: value} format.");

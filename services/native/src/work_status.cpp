@@ -897,8 +897,8 @@ void WorkStatus::ToString(WorkCondition::Type type)
         WS_HILOGI("%{public}s,%{public}s%{public}s", COND_TYPE_STRING_MAP[type].c_str(),
             workId_.c_str(), conditionStatus_.c_str());
     } else {
-        WS_HILOGI("%{public}s,%{public}s_%{public}s%{public}s", COND_TYPE_STRING_MAP[type].c_str(),
-            bundleName_.c_str(), workId_.c_str(), conditionStatus_.c_str());
+        WS_HILOGI("%{public}s,%{public}s%{public}s", COND_TYPE_STRING_MAP[type].c_str(),
+            workId_.c_str(), conditionStatus_.c_str());
     }
 }
 

@@ -54,7 +54,7 @@ ScreenEventSubscriber::ScreenEventSubscriber(const EventFwk::CommonEventSubscrib
 void ScreenEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &data)
 {
     const std::string action = data.GetWant().GetAction();
-    WS_HILOGI("OnReceiveEvent get action: %{public}s", action.c_str());
+    WS_HILOGD("OnReceiveEvent get action: %{public}s", action.c_str());
     auto eventHandler = listener_.service_->GetHandler();
     if (!eventHandler) {
         WS_HILOGE("event handler is null");
@@ -198,7 +198,7 @@ void ScreenListener::StartTimer()
         bool res = TimeServiceClient::GetInstance()->StartTimer(timerId,
             TimeServiceClient::GetInstance()->GetBootTimeMs() + entry.second.time_);
         entry.second.timerId_ = timerId;
-        WS_HILOGI("timer start, res is %{public}d, timerId %{public}" PRIu64, res, timerId);
+        WS_HILOGD("timer start, res is %{public}d, timerId %{public}" PRIu64, res, timerId);
     }
 }
 
