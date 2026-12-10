@@ -36,6 +36,7 @@ const int32_t BEARER_BLUETOOTH = 2;
 const int32_t BEARER_ETHERNET = 3;
 const int32_t BEARER_WIFI_AWARE = 5;
 #endif
+const int64_t NETWORK_EVENT_DELAY_MS = 500;
 
 NetworkEventSubscriber::NetworkEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
     NetworkListener &listener) : CommonEventSubscriber(subscribeInfo), listener_(listener) {}
@@ -44,53 +45,71 @@ void NetworkEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &dat
 {
     const std::string action = data.GetWant().GetAction();
     WS_HILOGD("OnReceiveEvent get action: %{public}s", action.c_str());
-
-    if (action == EventFwk::CommonEventSupport::COMMON_EVENT_CONNECTIVITY_CHANGE) {
-        int32_t code = data.GetCode();
-        int32_t netType = data.GetWant().GetIntParam("NetType", DEFAULT_VALUE);
-        WS_HILOGI("Condition changed code:%{public}d, netType:%{public}d", code, netType);
-#ifdef COMMUNICATION_NETMANAGER_BASE_ENABLE
-        if (code == NetManagerStandard::NetConnState::NET_CONN_STATE_CONNECTED) {
-            if (netType == DEFAULT_VALUE) {
-                return;
-            }
-            switch (netType) {
-                case BEARER_CELLULAR:
-                    listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
-                        std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_MOBILE, 0, 0, std::string()));
-                    break;
-                case BEARER_WIFI:
-                    listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
-                        std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_WIFI, 0, 0, std::string()));
-                    break;
-                case BEARER_BLUETOOTH:
-                    listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
-                        std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_BLUETOOTH, 0, 0, std::string()));
-                    break;
-                case BEARER_ETHERNET:
-                    listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
-                        std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_ETHERNET, 0, 0, std::string()));
-                    break;
-                case BEARER_WIFI_AWARE:
-                    listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
-                        std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_WIFI_P2P, 0, 0, std::string()));
-                    break;
-                default:
-                    listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
-                        std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_ANY, 0, 0, std::string()));
-                    break;
-            }
-        } else {
-            if (!IsNetworkOK()) {
-                listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
-                    std::make_shared<DetectorValue>(WorkCondition::NETWORK_UNKNOWN, 0, 0, std::string()));
-            }
-        }
-#else
-        listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
-            std::make_shared<DetectorValue>(WorkCondition::NETWORK_UNKNOWN, 0, 0, std::string()));
-#endif
+    if (action != EventFwk::CommonEventSupport::COMMON_EVENT_CONNECTIVITY_CHANGE) {
+        return;
     }
+    auto eventHandler = listener_.GetHandler();
+    if (!eventHandler) {
+        WS_HILOGE("event handler is null");
+        return;
+    }
+    int32_t code = data.GetCode();
+    int32_t netType = data.GetWant().GetIntParam("NetType", DEFAULT_VALUE);
+    WS_HILOGI("Condition changed code:%{public}d, netType:%{public}d", code, netType);
+    auto task = [weak = weak_from_this(), code, netType]() {
+        auto strong = weak.lock();
+        if (strong) {
+            strong->HandleNetworkEvent(code, netType);
+        } else {
+            WS_HILOGE("NetworkEventSubscriber task strong is null");
+        }
+    };
+    eventHandler->PostTask(task, NETWORK_EVENT_DELAY_MS);
+}
+
+void NetworkEventSubscriber::HandleNetworkEvent(int32_t code, int32_t netType)
+{
+#ifdef COMMUNICATION_NETMANAGER_BASE_ENABLE
+    if (code == NetManagerStandard::NetConnState::NET_CONN_STATE_CONNECTED) {
+        if (netType == DEFAULT_VALUE) {
+            return;
+        }
+        switch (netType) {
+            case BEARER_CELLULAR:
+                listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
+                    std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_MOBILE, 0, 0, std::string()));
+                break;
+            case BEARER_WIFI:
+                listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
+                    std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_WIFI, 0, 0, std::string()));
+                break;
+            case BEARER_BLUETOOTH:
+                listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
+                    std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_BLUETOOTH, 0, 0, std::string()));
+                break;
+            case BEARER_ETHERNET:
+                listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
+                    std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_ETHERNET, 0, 0, std::string()));
+                break;
+            case BEARER_WIFI_AWARE:
+                listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
+                    std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_WIFI_P2P, 0, 0, std::string()));
+                break;
+            default:
+                listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
+                    std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_ANY, 0, 0, std::string()));
+                break;
+        }
+    } else {
+        if (!IsNetworkOK()) {
+            listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
+                std::make_shared<DetectorValue>(WorkCondition::NETWORK_UNKNOWN, 0, 0, std::string()));
+        }
+    }
+#else
+    listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
+        std::make_shared<DetectorValue>(WorkCondition::NETWORK_UNKNOWN, 0, 0, std::string()));
+#endif
 }
 
 bool NetworkEventSubscriber::IsNetworkOK()
@@ -121,9 +140,16 @@ std::shared_ptr<EventFwk::CommonEventSubscriber> CreateNetworkEventSubscriber(Ne
     return std::make_shared<NetworkEventSubscriber>(info, listener);
 }
 
-NetworkListener::NetworkListener(std::shared_ptr<WorkQueueManager> workQueueManager)
+NetworkListener::NetworkListener(std::shared_ptr<WorkQueueManager> workQueueManager,
+    std::shared_ptr<WorkSchedulerService> service)
 {
     workQueueManager_ = workQueueManager;
+    service_ = service;
+}
+
+std::shared_ptr<WorkEventHandler> NetworkListener::GetHandler()
+{
+    return service_ != nullptr ? service_->GetHandler() : nullptr;
 }
 
 NetworkListener::~NetworkListener()

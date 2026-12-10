@@ -623,7 +623,7 @@ void WorkSchedulerService::WorkQueueManagerInit(const std::shared_ptr<AppExecFwk
         workQueueManager_ = make_shared<WorkQueueManager>(instance);
     }
 
-    auto networkListener = make_shared<NetworkListener>(workQueueManager_);
+    auto networkListener = make_shared<NetworkListener>(workQueueManager_, shared_from_this());
 #ifdef POWERMGR_BATTERY_MANAGER_ENABLE
     auto chargerListener = make_shared<ChargerListener>(workQueueManager_);
     auto batteryStatusListener = make_shared<BatteryStatusListener>(workQueueManager_);

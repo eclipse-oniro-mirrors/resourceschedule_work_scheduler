@@ -20,12 +20,14 @@
 #include "common_event_subscriber.h"
 #include "icondition_listener.h"
 #include "work_queue_manager.h"
+#include "work_scheduler_service.h"
 
 namespace OHOS {
 namespace WorkScheduler {
 class NetworkListener : public IConditionListener {
 public:
-    explicit NetworkListener(std::shared_ptr<WorkQueueManager> workQueueManager);
+    explicit NetworkListener(std::shared_ptr<WorkQueueManager> workQueueManager,
+        std::shared_ptr<WorkSchedulerService> service);
     ~NetworkListener() override;
     /**
      * @brief The OnConditionChanged callback.
@@ -47,12 +49,15 @@ public:
      * @return True if success,else false.
      */
     bool Stop() override;
+    std::shared_ptr<WorkEventHandler> GetHandler();
 private:
+    std::shared_ptr<WorkSchedulerService> service_;
     std::shared_ptr<WorkQueueManager> workQueueManager_;
     std::shared_ptr<EventFwk::CommonEventSubscriber> commonEventSubscriber = nullptr;
 };
 
-class NetworkEventSubscriber : public EventFwk::CommonEventSubscriber {
+class NetworkEventSubscriber : public EventFwk::CommonEventSubscriber,
+                               public std::enable_shared_from_this<NetworkEventSubscriber> {
 public:
     NetworkEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo, NetworkListener &listener);
     ~NetworkEventSubscriber() override = default;
@@ -66,6 +71,8 @@ public:
      * @brief Check network status.
      */
     bool IsNetworkOK();
+private:
+    void HandleNetworkEvent(int32_t code, int32_t netType);
 private:
     NetworkListener &listener_;
 };

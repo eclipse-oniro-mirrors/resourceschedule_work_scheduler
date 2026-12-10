@@ -26,14 +26,14 @@ namespace WorkScheduler {
 
 enum SaStrategyLevel {
     WORK_START,                      // 任务被拉起
-    WORK_EXECUTE_TIMEOUT,            // 执行超时
-    WORK_STOP_BY_CONDITION,          // 条件不满足停止
-    WORK_STOP_BY_REACH_THRESHOLD,    // 达到停止门限
-    WORK_STOP_BY_PREEMPTED,          // 被高优先级任务抢占
-    WORK_STOP_BY_TIMEOUT,            // 超时时有其他任务排队，停止当前任务
+    WORK_EXECUTE_TIMEOUT,            // 执行超时通知，可以继续运行
+    WORK_STOP_BY_CONDITION,          // 条件不满足，停止任务
+    WORK_STOP_BY_REACH_THRESHOLD,    // 达到停止门限，停止任务
+    WORK_STOP_BY_PREEMPTED,          // 被其他任务抢占，停止当前任务
+    WORK_STOP_BY_TIMEOUT,            // 执行超时时有其他任务排队，停止当前任务
     WORK_STOP_BY_SA,                 // SA通知停止任务
     WORK_STOP_BY_SA_LOAD_FAIL,       // SA加载失败，停止任务
-    WORK_STOP_BY_DEPEND_START,       // 依赖任务开始，停止当前任务
+    WORK_STOP_BY_DEPEND_START,       // 依赖任务开始运行，停止当前任务
     WORK_STOP_BY_CLOUD_UPDATE,       // 云推配置更新，停止任务
 };
 
