@@ -54,7 +54,7 @@ ScreenEventSubscriber::ScreenEventSubscriber(const EventFwk::CommonEventSubscrib
 void ScreenEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &data)
 {
     const std::string action = data.GetWant().GetAction();
-    WS_HILOGI("OnReceiveEvent get action: %{public}s", action.c_str());
+    WS_HILOGD("OnReceiveEvent get action: %{public}s", action.c_str());
     auto eventHandler = listener_.service_->GetHandler();
     if (!eventHandler) {
         WS_HILOGE("event handler is null");
