@@ -74,32 +74,28 @@ void NetworkEventSubscriber::HandleNetworkEvent(int32_t code, int32_t netType)
         if (netType == DEFAULT_VALUE) {
             return;
         }
+        WorkCondition::Network networkType = WorkCondition::NETWORK_TYPE_ANY;
         switch (netType) {
             case BEARER_CELLULAR:
-                listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
-                    std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_MOBILE, 0, 0, std::string()));
+                networkType = WorkCondition::NETWORK_TYPE_MOBILE;
                 break;
             case BEARER_WIFI:
-                listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
-                    std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_WIFI, 0, 0, std::string()));
+                networkType = WorkCondition::NETWORK_TYPE_WIFI;
                 break;
             case BEARER_BLUETOOTH:
-                listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
-                    std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_BLUETOOTH, 0, 0, std::string()));
+                networkType = WorkCondition::NETWORK_TYPE_BLUETOOTH;
                 break;
             case BEARER_ETHERNET:
-                listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
-                    std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_ETHERNET, 0, 0, std::string()));
+                networkType = WorkCondition::NETWORK_TYPE_ETHERNET;
                 break;
             case BEARER_WIFI_AWARE:
-                listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
-                    std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_WIFI_P2P, 0, 0, std::string()));
+                networkType = WorkCondition::NETWORK_TYPE_WIFI_P2P;
                 break;
             default:
-                listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
-                    std::make_shared<DetectorValue>(WorkCondition::NETWORK_TYPE_ANY, 0, 0, std::string()));
                 break;
         }
+        listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
+            std::make_shared<DetectorValue>(networkType, 0, 0, std::string()));
     } else {
         if (!IsNetworkOK()) {
             listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
