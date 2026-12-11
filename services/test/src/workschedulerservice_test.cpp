@@ -2240,12 +2240,29 @@ HWTEST_F(WorkSchedulerServiceTest, HandleDeepIdleMsg_NotReady_001, TestSize.Leve
  */
 HWTEST_F(WorkSchedulerServiceTest, TriggerWorkIfConditionReady_001, TestSize.Level1)
 {
-    if (workSchedulerService_->workQueueManager_ == nullptr) {
-        workSchedulerService_->workQueueManager_ = std::make_shared<WorkQueueManager>(workSchedulerService_);
+    auto service = DelayedSingleton<WorkSchedulerService>::GetInstance();
+    service->ready_ = true;
+    if (service->workQueueManager_ == nullptr) {
+        service->workQueueManager_ = std::make_shared<WorkQueueManager>(service);
     }
-    auto before = workSchedulerService_->workQueueManager_->queueMap_.size();
-    workSchedulerService_->TriggerWorkIfConditionReady();
-    EXPECT_EQ(workSchedulerService_->workQueueManager_->queueMap_.size(), before);
+    if (service->workPolicyManager_ == nullptr) {
+        service->workPolicyManager_ = std::make_shared<WorkPolicyManager>(service);
+    }
+    WorkInfo workinfo;
+    workinfo.SetWorkId(50000);
+    workinfo.SetElement("com.test.trigger", "TriggerAbility");
+    workinfo.RequestStorageLevel(WorkCondition::Storage::STORAGE_LEVEL_LOW_OR_OKAY);
+    auto workStatus = std::make_shared<WorkStatus>(workinfo, 40000);
+    service->workPolicyManager_->AddWork(workStatus, 40000);
+
+    auto oldFunc = SaWorkIntfManager::GetInstance().onConditionChanged_;
+    SaWorkIntfManager::GetInstance().onConditionChanged_ = CaptureDeepIdleCondition;
+    g_deepIdleConditionCallCount = 0;
+    service->TriggerWorkIfConditionReady();
+
+    EXPECT_EQ(g_deepIdleConditionCallCount, 2);
+    SaWorkIntfManager::GetInstance().onConditionChanged_ = oldFunc;
+    service->workPolicyManager_->uidQueueMap_.clear();
 }
 
 /**
