@@ -222,7 +222,6 @@ WEAK_FUNC bool WorkSchedulerService::IsBaseAbilityReady()
 void WorkSchedulerService::InitPersistedWork()
 {
     WS_HILOGD("init persisted work");
-    std::lock_guard<ffrt::recursive_mutex> lock(mutex_);
     list<shared_ptr<WorkInfo>> persistedWorks = ReadPersistedWorks();
     for (auto it : persistedWorks) {
         WS_HILOGI("get persisted work, id: %{public}d, isSa:%{public}d", it->GetWorkId(), it->IsSA());
@@ -263,6 +262,7 @@ void WorkSchedulerService::InitWorkInner()
 list<shared_ptr<WorkInfo>> WorkSchedulerService::ReadPersistedWorks()
 {
     list<shared_ptr<WorkInfo>> workInfos;
+    std::lock_guard<ffrt::recursive_mutex> lock(mutex_);
     nlohmann::json root;
     if (!GetJsonFromFile(PERSISTED_FILE_PATH, root)) {
         return workInfos;

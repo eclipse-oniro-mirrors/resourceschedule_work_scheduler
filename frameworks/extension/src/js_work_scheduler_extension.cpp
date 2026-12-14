@@ -151,13 +151,6 @@ void JsWorkSchedulerExtension::BindContext(napi_env env, napi_value obj)
         WS_HILOGE("init WorkSchedulerExtensionContext failed.");
         return;
     }
-    napi_coerce_to_native_binding_object(env, contextObj, DetachCallbackFunc,
-        AttachWorkSchedulerExtensionContext, workContext, nullptr);
-    WS_HILOGD("JsWorkSchedulerExtension init bind and set property.");
-    context->Bind(jsRuntime_, shellContextRef_.get());
-    napi_set_named_property(env, obj, "context", contextObj);
-    WS_HILOGD("Set JsWorkSchedulerExtension context pointer is nullptr or not:%{public}d",
-        context.get() == nullptr);
 
     napi_status status = napi_wrap(env, contextObj, workContext,
         [](napi_env env, void* data, void*) {
@@ -167,8 +160,15 @@ void JsWorkSchedulerExtension::BindContext(napi_env env, napi_value obj)
     if (status != napi_ok) {
         WS_HILOGE("WorkSchedulerExtension failed to wrap the context");
         delete workContext;
-        workContext = nullptr;
+        return;
     }
+    napi_coerce_to_native_binding_object(env, contextObj, DetachCallbackFunc,
+        AttachWorkSchedulerExtensionContext, workContext, nullptr);
+    WS_HILOGD("JsWorkSchedulerExtension init bind and set property.");
+    context->Bind(jsRuntime_, shellContextRef_.get());
+    napi_set_named_property(env, obj, "context", contextObj);
+    WS_HILOGD("Set JsWorkSchedulerExtension context pointer is nullptr or not:%{public}d",
+        context.get() == nullptr);
 }
 
 void JsWorkSchedulerExtension::OnStart(const AAFwk::Want& want)
@@ -224,6 +224,13 @@ void SetPersistedInfo(napi_env env, napi_value workInfoData, bool isPersisted)
     napi_value isPersistedValue;
     napi_get_boolean(env, isPersisted, &isPersistedValue);
     napi_set_named_property(env, workInfoData, "isPersisted", isPersistedValue);
+}
+
+void SetPerformanceSensitiveInfo(napi_env env, napi_value workInfoData, bool isPerformanceSensitive)
+{
+    napi_value isPerformanceSensitiveValue;
+    napi_get_boolean(env, isPerformanceSensitive, &isPerformanceSensitiveValue);
+    napi_set_named_property(env, workInfoData, "isPerformanceSensitive", isPerformanceSensitiveValue);
 }
 
 void SetExtrasInfo(napi_env env, napi_value workInfoData, bool getExtrasRet, const std::string& extrasStr)
@@ -350,31 +357,45 @@ bool CallFuncation(napi_env env, napi_value workInfoData,
     return true;
 }
 
+void JsWorkSchedulerExtension::SetWorkInfoData(napi_env env, napi_value workInfoData, const WorkInfo& workInfo)
+{
+    std::string extrasStr;
+    bool getExtrasRet = GetExtrasJsonStr(workInfo, extrasStr);
+    SetCommonInfo(env, workInfoData, workInfo.GetWorkId(),
+        workInfo.GetBundleName(), workInfo.GetAbilityName());
+    SetExtrasInfo(env, workInfoData, getExtrasRet, extrasStr);
+    SetPersistedInfo(env, workInfoData, workInfo.IsPersisted());
+    SetPerformanceSensitiveInfo(env, workInfoData, workInfo.IsPerformanceSensitive());
+    SetNetWorkInfo(env, workInfoData, workInfo.GetNetworkType());
+    SetChargerTypeInfo(env, workInfoData, workInfo.GetChargerType());
+    SetBatteryInfo(env, workInfoData, workInfo.GetBatteryLevel(), workInfo.GetBatteryStatus());
+    SetStorageInfo(env, workInfoData, workInfo.GetStorageLevel());
+    SetDeepIdleInfo(env, workInfoData, workInfo.GetDeepIdle());
+
+    uint32_t timeInterval = workInfo.GetTimeInterval();
+    if (timeInterval > 0) {
+        SetRepeatInfo(env, workInfoData, workInfo.IsRepeat(), timeInterval, workInfo.GetCycleCount());
+    }
+}
+
 void JsWorkSchedulerExtension::OnWorkStart(WorkInfo& workInfo)
 {
     if (handler_ == nullptr) {
         return;
     }
     WS_HILOGD("begin.");
-    int32_t workId = workInfo.GetWorkId();
-    std::string bundleName = workInfo.GetBundleName();
-    std::string abilityName = workInfo.GetAbilityName();
-    bool isPersisted = workInfo.IsPersisted();
-    WorkCondition::Network networkType = workInfo.GetNetworkType();
-    WorkCondition::Charger charger = workInfo.GetChargerType();
-    int32_t batteryLevel = workInfo.GetBatteryLevel();
-    WorkCondition::BatteryStatus batteryStatus = workInfo.GetBatteryStatus();
-    WorkCondition::Storage storageLevel = workInfo.GetStorageLevel();
-    uint32_t timeInterval = workInfo.GetTimeInterval();
-    bool isRepeat = workInfo.IsRepeat();
-    int32_t cycleCount = workInfo.GetCycleCount();
-    WorkCondition::DeepIdle deepIdleValue = workInfo.GetDeepIdle();
-    std::string extrasStr;
-    bool getExtrasRet = GetExtrasJsonStr(workInfo, extrasStr);
+    WorkInfo workInfoSnapshot = workInfo;
     WorkSchedulerExtension::OnWorkStart(workInfo);
-    auto task = [=]() {
-        AbilityRuntime::HandleScope handleScope(jsRuntime_);
-        napi_env env = jsRuntime_.GetNapiEnv();
+    std::weak_ptr<AbilityRuntime::Extension> weakThis = weak_from_this();
+    auto task = [weakThis, workInfo = std::move(workInfoSnapshot)]() {
+        auto strongThis = weakThis.lock();
+        if (strongThis == nullptr) {
+            WS_HILOGE("JsWorkSchedulerExtension has been destroyed, skip onWorkStart");
+            return;
+        }
+        auto* self = static_cast<JsWorkSchedulerExtension*>(strongThis.get());
+        AbilityRuntime::HandleScope handleScope(self->jsRuntime_);
+        napi_env env = self->jsRuntime_.GetNapiEnv();
 
         napi_value workInfoData;
         if (napi_create_object(env, &workInfoData) != napi_ok) {
@@ -382,21 +403,10 @@ void JsWorkSchedulerExtension::OnWorkStart(WorkInfo& workInfo)
             return;
         }
 
-        SetCommonInfo(env, workInfoData, workId, bundleName, abilityName);
-        SetExtrasInfo(env, workInfoData, getExtrasRet, extrasStr);
-        SetPersistedInfo(env, workInfoData, isPersisted);
-        SetNetWorkInfo(env, workInfoData, networkType);
-        SetChargerTypeInfo(env, workInfoData, charger);
-        SetBatteryInfo(env, workInfoData, batteryLevel, batteryStatus);
-        SetStorageInfo(env, workInfoData, storageLevel);
-        SetDeepIdleInfo(env, workInfoData, deepIdleValue);
-
-        if (timeInterval > 0) {
-            SetRepeatInfo(env, workInfoData, isRepeat, timeInterval, cycleCount);
-        }
+        self->SetWorkInfoData(env, workInfoData, workInfo);
 
         HitraceScoped traceScoped(HITRACE_TAG_OHOS, "JsWorkSchedulerExtension::onWorkStart");
-        if (!CallFuncation(env, workInfoData, jsObj_, "onWorkStart")) {
+        if (!CallFuncation(env, workInfoData, self->jsObj_, "onWorkStart")) {
             return;
         }
     };
@@ -409,25 +419,18 @@ void JsWorkSchedulerExtension::OnWorkStop(WorkInfo& workInfo)
         return;
     }
     WS_HILOGD("begin.");
-    int32_t workId = workInfo.GetWorkId();
-    std::string bundleName = workInfo.GetBundleName();
-    std::string abilityName = workInfo.GetAbilityName();
-    bool isPersisted = workInfo.IsPersisted();
-    WorkCondition::Network networkType = workInfo.GetNetworkType();
-    WorkCondition::Charger charger = workInfo.GetChargerType();
-    int32_t batteryLevel = workInfo.GetBatteryLevel();
-    WorkCondition::BatteryStatus batteryStatus = workInfo.GetBatteryStatus();
-    WorkCondition::Storage storageLevel = workInfo.GetStorageLevel();
-    uint32_t timeInterval = workInfo.GetTimeInterval();
-    bool isRepeat = workInfo.IsRepeat();
-    int32_t cycleCount = workInfo.GetCycleCount();
-    WorkCondition::DeepIdle deepIdleValue = workInfo.GetDeepIdle();
-    std::string extrasStr;
-    bool getExtrasRet = GetExtrasJsonStr(workInfo, extrasStr);
+    WorkInfo workInfoSnapshot = workInfo;
     WorkSchedulerExtension::OnWorkStop(workInfo);
-    auto task = [=]() {
-        AbilityRuntime::HandleScope handleScope(jsRuntime_);
-        napi_env env = jsRuntime_.GetNapiEnv();
+    std::weak_ptr<AbilityRuntime::Extension> weakThis = weak_from_this();
+    auto task = [weakThis, workInfo = std::move(workInfoSnapshot)]() {
+        auto strongThis = weakThis.lock();
+        if (strongThis == nullptr) {
+            WS_HILOGE("JsWorkSchedulerExtension has been destroyed, skip onWorkStop");
+            return;
+        }
+        auto* self = static_cast<JsWorkSchedulerExtension*>(strongThis.get());
+        AbilityRuntime::HandleScope handleScope(self->jsRuntime_);
+        napi_env env = self->jsRuntime_.GetNapiEnv();
 
         napi_value workInfoData;
         if (napi_create_object(env, &workInfoData) != napi_ok) {
@@ -435,21 +438,10 @@ void JsWorkSchedulerExtension::OnWorkStop(WorkInfo& workInfo)
             return;
         }
 
-        SetCommonInfo(env, workInfoData, workId, bundleName, abilityName);
-        SetExtrasInfo(env, workInfoData, getExtrasRet, extrasStr);
-        SetPersistedInfo(env, workInfoData, isPersisted);
-        SetNetWorkInfo(env, workInfoData, networkType);
-        SetChargerTypeInfo(env, workInfoData, charger);
-        SetBatteryInfo(env, workInfoData, batteryLevel, batteryStatus);
-        SetStorageInfo(env, workInfoData, storageLevel);
-        SetDeepIdleInfo(env, workInfoData, deepIdleValue);
-
-        if (timeInterval > 0) {
-            SetRepeatInfo(env, workInfoData, isRepeat, timeInterval, cycleCount);
-        }
+        self->SetWorkInfoData(env, workInfoData, workInfo);
 
         HitraceScoped traceScoped(HITRACE_TAG_OHOS, "JsWorkSchedulerExtension::onWorkStop");
-        if (!CallFuncation(env, workInfoData, jsObj_, "onWorkStop")) {
+        if (!CallFuncation(env, workInfoData, self->jsObj_, "onWorkStop")) {
             return;
         }
     };

@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -65,17 +65,17 @@ std::string WorkInfo::GetUriKey()
     return uriKey_;
 }
 
-std::string WorkInfo::GetBundleName()
+std::string WorkInfo::GetBundleName() const
 {
     return bundleName_;
 }
 
-std::string WorkInfo::GetAbilityName()
+std::string WorkInfo::GetAbilityName() const
 {
     return abilityName_;
 }
 
-bool WorkInfo::IsPersisted()
+bool WorkInfo::IsPersisted() const
 {
     return persisted_;
 }
