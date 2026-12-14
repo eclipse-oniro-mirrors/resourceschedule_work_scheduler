@@ -17,18 +17,9 @@
 #include <string_view>
 #include "work_sched_errors.h"
 #include "work_sched_hilog.h"
-#include "work_sched_utils.h"
 
 namespace OHOS {
 namespace WorkScheduler {
-namespace {
-#ifdef __LP64__
-constexpr std::string_view EXT_LIB_NAME = "/system/lib64/libworksched_ext.z.so";
-#else
-constexpr std::string_view EXT_LIB_NAME = "/system/lib/libworksched_ext.z.so";
-#endif
-}
-
 IMPLEMENT_SINGLE_INSTANCE(SaWorkIntfManager);
 
 SaWorkIntfManager::SaWorkIntfManager() {}
@@ -56,12 +47,7 @@ bool SaWorkIntfManager::Init()
         WS_HILOGI("SaWorkIntfManager already initialized");
         return true;
     }
-    std::string realPath;
-    if (!WorkSchedUtils::ConvertFullPath(std::string(EXT_LIB_NAME), realPath)) {
-        WS_HILOGD("convert path for lib failed");
-        return false;
-    }
-    handle_ = dlopen(realPath.c_str(), RTLD_NOW | RTLD_LOCAL);
+    handle_ = dlopen("libworksched_ext.z.so", RTLD_NOW | RTLD_LOCAL);
     if (handle_ == nullptr) {
         WS_HILOGD("dlopen failed");
         return false;
