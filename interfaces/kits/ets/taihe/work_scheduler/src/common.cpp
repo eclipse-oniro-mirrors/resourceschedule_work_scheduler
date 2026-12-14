@@ -139,7 +139,7 @@ bool Common::GetExtrasInfo(
             }
             default: {
                 WS_HILOGE("parameters type error.");
-                set_business_error(E_PARAMETERS_TYPE_ERR, FindErrMsg(E_PARAMETERS_TYPE_ERR));
+                set_business_error(Common::FindErrCode(E_PARAMETERS_TYPE_ERR), FindErrMsg(E_PARAMETERS_TYPE_ERR));
                 return false;
             }
         }
@@ -163,7 +163,7 @@ bool Common::GetNetworkInfo(
         return true;
     } else {
         WS_HILOGE("NetworkType set is invalid, just ignore set.");
-        set_business_error(E_NETWORK_TYPE_ERR, FindErrMsg(E_NETWORK_TYPE_ERR));
+        set_business_error(Common::FindErrCode(E_NETWORK_TYPE_ERR), FindErrMsg(E_NETWORK_TYPE_ERR));
         return false;
     }
 }
@@ -189,7 +189,7 @@ bool Common::GetChargeInfo(
         } else {
             workInfo.RequestChargerType(true, WorkCondition::Charger::CHARGING_PLUGGED_ANY);
             WS_HILOGE("ChargeType info is invalid, just ignore set.");
-            set_business_error(E_CHARGER_TYPE_ERR, FindErrMsg(E_CHARGER_TYPE_ERR));
+            set_business_error(Common::FindErrCode(E_CHARGER_TYPE_ERR), FindErrMsg(E_CHARGER_TYPE_ERR));
             return false;
         }
     }
@@ -210,7 +210,7 @@ bool Common::GetBatteryInfo(
             hasCondition = true;
         } else {
             WS_HILOGE("BatteryLevel set is invalid, just ignore set.");
-            set_business_error(E_BATTERY_LEVEL_ERR, FindErrMsg(E_BATTERY_LEVEL_ERR));
+            set_business_error(Common::FindErrCode(E_BATTERY_LEVEL_ERR), FindErrMsg(E_BATTERY_LEVEL_ERR));
             return false;
         }
     }
@@ -226,7 +226,7 @@ bool Common::GetBatteryInfo(
             hasCondition = true;
         } else {
             WS_HILOGE("BatteryStatus set is invalid, just ignore set.");
-            set_business_error(E_BATTERY_STATUS_ERR, FindErrMsg(E_BATTERY_STATUS_ERR));
+            set_business_error(Common::FindErrCode(E_BATTERY_STATUS_ERR), FindErrMsg(E_BATTERY_STATUS_ERR));
         }
     }
     return hasCondition;
@@ -246,7 +246,7 @@ bool Common::GetStorageInfo(
         return true;
     } else {
         WS_HILOGE("StorageRequest set is invalid, just ignore set.");
-        set_business_error(E_STORAGE_REQUEST_ERR, FindErrMsg(E_STORAGE_REQUEST_ERR));
+        set_business_error(Common::FindErrCode(E_STORAGE_REQUEST_ERR), FindErrMsg(E_STORAGE_REQUEST_ERR));
         return false;
     }
 }
@@ -264,12 +264,12 @@ bool Common::GetRepeatInfo(
     }
 
     auto repeatCycleTime = aniWork.repeatCycleTime.value();
-    auto repeatCount = aniWork.repeatCount.value();
+    auto repeatCount = aniWork.repeatCount.has_value() ? aniWork.repeatCount.value() : UNSET_INT_PARAM;
     bool isRepeat = aniWork.isRepeat.has_value() ? aniWork.isRepeat.value() : false;
     if (!isRepeat) {
         if (repeatCount < 0) {
             WS_HILOGE("repeatCount is invalid.");
-            set_business_error(E_REPEAT_COUNT_ERR, FindErrMsg(E_REPEAT_COUNT_ERR));
+            set_business_error(Common::FindErrCode(E_REPEAT_COUNT_ERR), FindErrMsg(E_REPEAT_COUNT_ERR));
             return false;
         }
         workInfo.RequestRepeatCycle(repeatCycleTime, repeatCount);
@@ -330,7 +330,7 @@ bool Common::GetWorkInfo(
 
     if (!hasConditions) {
         WS_HILOGE("Set none conditions, so fail to init WorkInfo.");
-        set_business_error(E_CONDITION_EMPTY, FindErrMsg(E_CONDITION_EMPTY));
+        set_business_error(Common::FindErrCode(E_CONDITION_EMPTY), FindErrMsg(E_CONDITION_EMPTY));
         return false;
     }
     return true;
