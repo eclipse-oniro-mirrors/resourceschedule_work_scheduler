@@ -217,7 +217,7 @@ bool AniWorkSchedulerExtension::CallObjectMethod(const char* name, const char* s
     return true;
 }
 
-void SetWorkInfoData(ani_env* env, ani_object &workInfoObject, conts WorkInfo& workInfo)
+void AniWorkSchedulerExtension::SetWorkInfoData(ani_env* env, ani_object& workInfoObject, conts WorkInfo& workInfo)
 {
     std::string extrasStr;
     bool getExtrasRet = GetExtrasJsonStr(workInfo, extrasStr);

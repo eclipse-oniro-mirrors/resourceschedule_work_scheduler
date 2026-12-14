@@ -357,7 +357,7 @@ bool CallFuncation(napi_env env, napi_value workInfoData,
     return true;
 }
 
-void SetWorkInfoDate(napi_env env, napi_value workInfoData, const WorkInfo& workInfo)
+void JsWorkSchedulerExtension::SetWorkInfoData(napi_env env, napi_value workInfoData, const WorkInfo& workInfo)
 {
     std::string extrasStr;
     bool getExtrasRet = GetExtrasJsonStr(workInfo, extrasStr);

@@ -95,7 +95,7 @@ private:
     void BindContext(napi_env env, napi_value obj);
     void GetSrcPath(std::string &srcPath);
     bool GetExtrasJsonStr(const WorkInfo& workInfo, std::string& extrasStr);
-    void SetWorkInfoDate(napi_env env, napi_value workInfoData, const WorkInfo& workInfo);
+    void SetWorkInfoData(napi_env env, napi_value workInfoData, const WorkInfo& workInfo);
     AbilityRuntime::JsRuntime &jsRuntime_;
     std::unique_ptr<NativeReference> jsObj_;
     std::shared_ptr<NativeReference> shellContextRef_ = nullptr;

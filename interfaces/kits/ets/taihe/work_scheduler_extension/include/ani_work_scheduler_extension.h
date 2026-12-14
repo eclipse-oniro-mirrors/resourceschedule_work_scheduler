@@ -97,7 +97,7 @@ private:
         const std::shared_ptr<AbilityRuntime::OHOSApplication> &application);
     bool GetSrcPathAndModuleName(std::string &srcPath, std::string &moduleName);
     bool GetExtrasJsonStr(const WorkInfo& workInfo, std::string& extrasStr);
-    void SetWorkInfoData(ani_env* env, ani_object &workInfoObject, conts WorkInfo& workInfo);
+    void SetWorkInfoData(ani_env* env, ani_object& workInfoObject, const WorkInfo& workInfo);
     ani_object WrapWorkInfo(ani_env* env);
     bool CreateClassObjByClassName(ani_env *env, const char *className, ani_class &cls, ani_object &outAniObj);
     void SetCommonInfo(ani_env *env, ani_object &workInfoObject, int32_t workId,
