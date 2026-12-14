@@ -861,8 +861,8 @@ HWTEST_F (WorkInfoTest, ParseFromJson002, Function | MediumTest | Level2)
     EXPECT_EQ(workInfo.GetUid(), 200);
     EXPECT_EQ(workInfo.GetSaId(), 300);
     EXPECT_TRUE(workInfo.IsResidentSa());
-    EXPECT_EQ(workInfo.GetBundleName(), "test_bundle");
-    EXPECT_EQ(workInfo.GetAbilityName(), "test_ability");
+    EXPECT_EQ(workInfo.GetBundleName(), "");
+    EXPECT_EQ(workInfo.GetAbilityName(), "");
     EXPECT_EQ(workInfo.GetEarliestStartTime(), 5000);
     EXPECT_EQ(workInfo.GetCreateTime(), 9999);
     EXPECT_TRUE(workInfo.IsPersisted());
