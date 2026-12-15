@@ -499,9 +499,9 @@ bool AniWorkSchedulerExtension::SetPropertyOptionalIntByRef(
         WS_HILOGE("The parameter is invalid.");
         return false;
     }
-    ani_ref intObj = CreateInt(env, vaule);
+    ani_ref intObj = CreateInt(env, value);
     if (intObj == nullptr) {
-        WS_HILOGE("CreateInt failed.");
+        WS_HILOGE("CreateInt failed");
         return false;
     }
     return SetPropertyByRef(env, object, name, intObj);
