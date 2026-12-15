@@ -118,6 +118,7 @@ private:
         ani_env *env, ani_object &object, const char *name, const std::string &value);
     ani_status GetAniStringByString(ani_env* env, const std::string& str, ani_string& aniStr);
     bool SetPropertyOptionalByInt(ani_env *env, ani_object &object, const char *name, int32_t value);
+    bool SetPropertyOptionalIntByRef(ani_env *env, ani_object &object, const char *name, int32_t value);
     ani_object CreateInt(ani_env *env, int32_t value);
     bool SetPropertyOptionalByEnum(ani_env *env, ani_object &object, const char *name, int32_t value);
     bool SetPropertyByRef(ani_env *env, ani_object &object, const char *name, ani_ref value);
