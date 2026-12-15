@@ -399,7 +399,7 @@ void AniWorkSchedulerExtension::SetBatteryInfo(ani_env* env, ani_object& workInf
     WorkCondition::BatteryStatus batteryStatus)
 {
     if (batteryLevel != INVALID_VALUE) {
-        SetPropertyOptionalByInt(env, workInfoObject, "batteryLevel", batteryLevel);
+        SetPropertyOptionalIntByRef(env, workInfoObject, "batteryLevel", batteryLevel);
     }
     if (batteryStatus != WorkCondition::BatteryStatus::BATTERY_UNKNOWN) {
         SetPropertyOptionalByEnum(env, workInfoObject, "batteryStatus", batteryStatus);
@@ -419,10 +419,10 @@ void AniWorkSchedulerExtension::SetRepeatInfo(ani_env* env, ani_object& workInfo
 {
     if (isRepeat) {
         SetPropertyOptionalByBoolean(env, workInfoObject, "isRepeat", true);
-        SetPropertyOptionalByInt(env, workInfoObject, "repeatCycleTime", timeInterval);
+        SetPropertyOptionalIntByRef(env, workInfoObject, "repeatCycleTime", timeInterval);
     } else {
-        SetPropertyOptionalByInt(env, workInfoObject, "repeatCycleTime", timeInterval);
-        SetPropertyOptionalByInt(env, workInfoObject, "repeatCount", cycleCount);
+        SetPropertyOptionalIntByRef(env, workInfoObject, "repeatCycleTime", timeInterval);
+        SetPropertyOptionalIntByRef(env, workInfoObject, "repeatCount", cycleCount);
     }
 }
 
@@ -489,6 +489,22 @@ bool AniWorkSchedulerExtension::SetPropertyOptionalByInt(
         return false;
     }
     return true;
+}
+
+bool AniWorkSchedulerExtension::SetPropertyOptionalIntByRef(
+    ani_env *env, ani_object &object, const char *name, int32_t value)
+{
+    WS_HILOGI("enter SetPropertyOptionalIntByRef");
+    if (env == nullptr || object == nullptr || name == nullptr) {
+        WS_HILOGE("The parameter is invalid.");
+        return false;
+    }
+    ani_ref intObj = CreateInt(env, value);
+    if (intObj == nullptr) {
+        WS_HILOGE("CreateInt failed");
+        return false;
+    }
+    return SetPropertyByRef(env, object, name, intObj);
 }
 
 bool AniWorkSchedulerExtension::SetPropertyOptionalByString(
