@@ -136,7 +136,7 @@ WorkStatus::WorkStatus(WorkInfo &workInfo, int32_t uid)
     this->workId_ = MakeWorkId(workInfo.GetWorkId(), uid);
     this->bundleName_ = workInfo.GetBundleName();
     this->abilityName_ = workInfo.GetAbilityName();
-    this->baseTime_ = workInfo.GetBaseTime();
+    this->baseTime_.store(workInfo.GetBaseTime());
     this->uid_ = uid;
     this->userId_ = WorkSchedUtils::GetUserIdByUid(uid);
     if (workInfo.GetConditionMap()->count(WorkCondition::Type::TIMER) > 0) {
@@ -222,15 +222,16 @@ void WorkStatus::UpdateTimerIfNeed()
 {
     std::lock_guard<ffrt::mutex> lock(conditionMapMutex_);
     if (conditionMap_.count(WorkCondition::Type::TIMER) > 0) {
-        baseTime_ = getCurrentTime();
+        time_t newBaseTime = getCurrentTime();
+        baseTime_.store(newBaseTime);
         if (conditionMap_.at(WorkCondition::Type::TIMER)->boolVal) {
-            workInfo_->RequestBaseTime(baseTime_);
+            workInfo_->RequestBaseTime(newBaseTime);
             DelayedSingleton<WorkSchedulerService>::GetInstance()->RefreshPersistedWorks();
             return;
         }
         int32_t cycleLeft = conditionMap_.at(WorkCondition::Type::TIMER)->intVal;
         conditionMap_.at(WorkCondition::Type::TIMER)->intVal = cycleLeft - 1;
-        workInfo_->RequestBaseTimeAndCycle(baseTime_, cycleLeft - 1);
+        workInfo_->RequestBaseTimeAndCycle(newBaseTime, cycleLeft - 1);
         DelayedSingleton<WorkSchedulerService>::GetInstance()->RefreshPersistedWorks();
     }
 }
@@ -527,7 +528,7 @@ bool WorkStatus::IsTimerReady(WorkCondition::Type type)
     uint32_t intervalTime = workConditionMap->at(WorkCondition::Type::TIMER)->uintVal;
     time_t lastTime = 0;
     GetUidLastTime(uid_, lastTime);
-    double currentdel = difftime(getCurrentTime(), baseTime_) * ONE_SECOND;
+    double currentdel = difftime(getCurrentTime(), baseTime_.load()) * ONE_SECOND;
     double oppositedel = difftime(getOppositeTime(), lastTime);
     double del = currentdel > oppositedel ? currentdel : oppositedel;
     if (del < intervalTime) {
@@ -542,7 +543,7 @@ double WorkStatus::TimeUntilLast()
 {
     time_t lastTime = 0;
     GetUidLastTime(uid_, lastTime);
-    double currentdel = difftime(getCurrentTime(), baseTime_) * ONE_SECOND;
+    double currentdel = difftime(getCurrentTime(), baseTime_.load()) * ONE_SECOND;
     double oppositedel = difftime(getOppositeTime(), lastTime);
     return currentdel > oppositedel ? currentdel : oppositedel;
 }
@@ -865,7 +866,7 @@ void WorkStatus::DumpCondition(string& result)
             to_string(conditionMap_.at(WorkCondition::Type::STORAGE)->enumVal) + ",\n");
     }
     if (conditionMap_.count(WorkCondition::Type::TIMER) > 0) {
-        result.append(string("\"baseTime\":") + to_string(baseTime_) + ",\n");
+        result.append(string("\"baseTime\":") + to_string(baseTime_.load()) + ",\n");
         if (conditionMap_.at(WorkCondition::Type::TIMER)->boolVal) {
             result.append(string("\"isRepeat\": true,\n"));
         } else {

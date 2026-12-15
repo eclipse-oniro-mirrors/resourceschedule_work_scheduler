@@ -33,6 +33,7 @@ bool Common::CheckTaskParams(const ::ohos::resourceschedule::backgroundLoader::T
         std::string errMsg = "";
         ResolveErrorInfo(E_ABILITY_NAME_INCONFORMITY, publicCode, errMsg);
         WS_HILOGE("abilityName is invalid, taskId: %{public}d", taskInfo.taskId);
+        set_business_error(publicCode, errMsg);
         return false;
     }
     return true;

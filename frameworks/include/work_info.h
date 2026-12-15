@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -33,9 +33,9 @@ public:
     void RequestExtras(AAFwk::WantParams extras);
     void RefreshAppIndex(int32_t appIndex);
     void SetCallBySystemApp(bool callBySystemApp);
-    std::string GetBundleName();
-    std::string GetAbilityName();
-    bool IsPersisted();
+    std::string GetBundleName() const;
+    std::string GetAbilityName() const;
+    bool IsPersisted() const;
     std::shared_ptr<std::map<WorkCondition::Type, std::shared_ptr<Condition>>> GetConditionMap();
     std::shared_ptr<AAFwk::WantParams> GetExtras() const;
     bool IsCallBySystemApp();

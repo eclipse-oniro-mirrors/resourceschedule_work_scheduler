@@ -12,23 +12,23 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
- 
+
 #ifndef ANI_WORKSCHED_EXTENSION_H
 #define ANI_WORKSCHED_EXTENSION_H
- 
+
 #include "work_scheduler_extension.h"
 #include "ets_runtime.h"
 #include "work_info.h"
 #include "work_sched_hilog.h"
 #include "ets_native_reference.h"
- 
+
 namespace OHOS {
 namespace WorkScheduler {
 class AniWorkSchedulerExtension : public WorkSchedulerExtension {
 public:
     explicit AniWorkSchedulerExtension(AbilityRuntime::ETSRuntime& stsRuntime);
     ~AniWorkSchedulerExtension() override;
- 
+
     /**
      * @brief Create AniWorkSchedulerExtension.
      *
@@ -36,7 +36,7 @@ public:
      * @return The AniWorkSchedulerExtension instance.
      */
     static AniWorkSchedulerExtension* Create(const std::unique_ptr<AbilityRuntime::Runtime>& runtime);
- 
+
     /**
      * @brief The Init.
      *
@@ -49,14 +49,14 @@ public:
               const std::shared_ptr<AppExecFwk::OHOSApplication> &application,
               std::shared_ptr<AppExecFwk::AbilityHandler> &handler,
               const sptr<IRemoteObject> &token) override;
- 
+
     /**
      * @brief The OnStart callback.
      *
      * @param want The want.
      */
     void OnStart(const AAFwk::Want &want) override;
- 
+
     /**
      * @brief The OnConnect callback.
      *
@@ -64,39 +64,40 @@ public:
      * @return Remote object.
      */
     sptr<IRemoteObject> OnConnect(const AAFwk::Want &want) override;
- 
+
     /**
      * @brief The OnDisconnect callback.
      *
      * @param want The want.
      */
     void OnDisconnect(const AAFwk::Want &want) override;
- 
+
     /**
      * @brief The OnStop callback.
      */
     void OnStop() override;
- 
+
     /**
      * @brief The OnWorkStart callback.
      *
      * @param workInfo The info of work.
      */
     void OnWorkStart(WorkInfo& workInfo) override;
- 
+
     /**
      * @brief The OnWorkStop callback.
      *
      * @param workInfo The info of work.
      */
     void OnWorkStop(WorkInfo& workInfo) override;
- 
+
 private:
     bool CallObjectMethod(const char* name, const char* signature, ...);
     void BindContext(ani_env* env, std::shared_ptr<AAFwk::Want> want,
         const std::shared_ptr<AbilityRuntime::OHOSApplication> &application);
     bool GetSrcPathAndModuleName(std::string &srcPath, std::string &moduleName);
     bool GetExtrasJsonStr(const WorkInfo& workInfo, std::string& extrasStr);
+    void SetWorkInfoData(ani_env* env, ani_object& workInfoObject, const WorkInfo& workInfo);
     ani_object WrapWorkInfo(ani_env* env);
     bool CreateClassObjByClassName(ani_env *env, const char *className, ani_class &cls, ani_object &outAniObj);
     void SetCommonInfo(ani_env *env, ani_object &workInfoObject, int32_t workId,
@@ -122,7 +123,7 @@ private:
     ani_object CreateInt(ani_env *env, int32_t value);
     bool SetPropertyOptionalByEnum(ani_env *env, ani_object &object, const char *name, int32_t value);
     bool SetPropertyByRef(ani_env *env, ani_object &object, const char *name, ani_ref value);
- 
+
     std::unique_ptr<AppExecFwk::ETSNativeReference> etsObj_;
     AbilityRuntime::ETSRuntime& etsRuntime_;
     ani_env* env_ = nullptr;
