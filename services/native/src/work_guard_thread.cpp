@@ -174,6 +174,12 @@ bool WorkGuardThread::IsWorkInExtensionInfos(const std::shared_ptr<WorkStatus> w
         return false;
     }
     for (auto& extInfo : extensionInfos) {
+        // 正在创建extension的uid为0，不做本次校验
+        if (extInfo.uid == 0) {
+            WS_HILOGD("Guard thread: extension bundleName=%{public}s abilityName=%{public}s is creating",
+                extInfo.extension.GetBundleName().c_str(), extInfo.extension.GetAbilityName().c_str());
+            return true;
+        }
         if (extInfo.extension.GetBundleName() == workStatus->bundleName_ &&
             extInfo.extension.GetAbilityName() == workStatus->abilityName_ &&
             extInfo.uid == workStatus->uid_) {
@@ -186,6 +192,12 @@ bool WorkGuardThread::IsWorkInExtensionInfos(const std::shared_ptr<WorkStatus> w
 bool WorkGuardThread::IsExtensionInRunningWorks(const AppExecFwk::ExtensionRunningInfo& extInfo,
     const std::vector<std::shared_ptr<WorkStatus>>& runningWorks)
 {
+    // 正在创建extension的uid为0，不做本次校验
+    if (extInfo.uid == 0) {
+        WS_HILOGD("Guard thread: extension bundleName=%{public}s abilityName=%{public}s is creating",
+            extInfo.extension.GetBundleName().c_str(), extInfo.extension.GetAbilityName().c_str());
+        return true;
+    }
     for (auto& workStatus : runningWorks) {
         if (workStatus != nullptr &&
             extInfo.extension.GetBundleName() == workStatus->bundleName_ &&
