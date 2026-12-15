@@ -399,7 +399,7 @@ void AniWorkSchedulerExtension::SetBatteryInfo(ani_env* env, ani_object& workInf
     WorkCondition::BatteryStatus batteryStatus)
 {
     if (batteryLevel != INVALID_VALUE) {
-        SetPropertyOptionalByInt(env, workInfoObject, "batteryLevel", batteryLevel);
+        SetPropertyOptionalIntByRef(env, workInfoObject, "batteryLevel", batteryLevel);
     }
     if (batteryStatus != WorkCondition::BatteryStatus::BATTERY_UNKNOWN) {
         SetPropertyOptionalByEnum(env, workInfoObject, "batteryStatus", batteryStatus);
@@ -476,6 +476,21 @@ bool AniWorkSchedulerExtension::GetExtrasJsonStr(const WorkInfo& workInfo, std::
     return true;
 }
 
+bool AniWorkSchedulerExtension::SetPropertyOptionalByInt(
+    ani_env *env, ani_object &object, const char *name, int32_t value)
+{
+    WS_HILOGI("enter SetPropertyOptionalByInt");
+    if (env == nullptr || object == nullptr || name == nullptr) {
+        WS_HILOGE("The parameter is invalid.");
+        return false;
+    }
+    if ((env->Object_SetPropertyByName_Int(object, name, value)) != ANI_OK) {
+        WS_HILOGE("set '%{public}s' failed", name);
+        return false;
+    }
+    return true;
+}
+
 bool AniWorkSchedulerExtension::SetPropertyOptionalIntByRef(
     ani_env *env, ani_object &object, const char *name, int32_t value)
 {
@@ -490,21 +505,6 @@ bool AniWorkSchedulerExtension::SetPropertyOptionalIntByRef(
         return false;
     }
     return SetPropertyByRef(env, object, name, intObj);
-}
-
-bool AniWorkSchedulerExtension::SetPropertyOptionalByInt(
-    ani_env *env, ani_object &object, const char *name, int32_t value)
-{
-    WS_HILOGI("enter SetPropertyOptionalByInt");
-    if (env == nullptr || object == nullptr || name == nullptr) {
-        WS_HILOGE("The parameter is invalid.");
-        return false;
-    }
-    if ((env->Object_SetPropertyByName_Int(object, name, value)) != ANI_OK) {
-        WS_HILOGE("set '%{public}s' failed", name);
-        return false;
-    }
-    return true;
 }
 
 bool AniWorkSchedulerExtension::SetPropertyOptionalByString(

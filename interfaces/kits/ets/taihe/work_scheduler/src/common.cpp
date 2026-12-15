@@ -82,7 +82,7 @@ bool Common::GetBaseWorkInfo(
         return false;
     }
     workInfo.SetWorkId(workId);
- 
+
     std::string bundleName = std::string(aniWork.bundleName);
     std::string abilityName = std::string(aniWork.abilityName);
     if (bundleName == UNSET_STRING_PARAM || abilityName == UNSET_STRING_PARAM) {
@@ -96,7 +96,7 @@ bool Common::GetBaseWorkInfo(
     bool isPerformanceSensitive = aniWork.isPerformanceSensitive.has_value() ?
         aniWork.isPerformanceSensitive.value() : false;
     workInfo.RequestPerformanceSensitive(isPerformanceSensitive);
- 
+
     int32_t earliestStartTime = 0;
     if (aniWork.earliestStartTime.has_value() && (aniWork.earliestStartTime.value() > 0)) {
         earliestStartTime = aniWork.earliestStartTime.value();
