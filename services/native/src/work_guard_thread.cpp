@@ -175,14 +175,13 @@ bool WorkGuardThread::IsWorkInExtensionInfos(const std::shared_ptr<WorkStatus> w
     }
     for (auto& extInfo : extensionInfos) {
         // extension的uid为0或-1表示进程信息不可用（正在创建或查询失败），不做本次校验
-        if (extInfo.uid <= 0) {
-            WS_HILOGD("Guard thread: extension bundleName=%{public}s abilityName=%{public}s is creating",
-                extInfo.extension.GetBundleName().c_str(), extInfo.extension.GetAbilityName().c_str());
-            return true;
-        }
         if (extInfo.extension.GetBundleName() == workStatus->bundleName_ &&
             extInfo.extension.GetAbilityName() == workStatus->abilityName_ &&
-            extInfo.uid == workStatus->uid_) {
+            (extInfo.uid == workStatus->uid_ || extInfo.uid <= 0)) {
+            if (extInfo.uid <= 0) {
+                WS_HILOGD("Guard thread: extension bundleName=%{public}s abilityName=%{public}s is creating",
+                    extInfo.extension.GetBundleName().c_str(), extInfo.extension.GetAbilityName().c_str());
+            }
             return true;
         }
     }
@@ -192,17 +191,16 @@ bool WorkGuardThread::IsWorkInExtensionInfos(const std::shared_ptr<WorkStatus> w
 bool WorkGuardThread::IsExtensionInRunningWorks(const AppExecFwk::ExtensionRunningInfo& extInfo,
     const std::vector<std::shared_ptr<WorkStatus>>& runningWorks)
 {
-    // extension的uid为0或-1表示进程信息不可用（正在创建或查询失败），不做本次校验
-    if (extInfo.uid <= 0) {
-        WS_HILOGD("Guard thread: extension bundleName=%{public}s abilityName=%{public}s is creating",
-            extInfo.extension.GetBundleName().c_str(), extInfo.extension.GetAbilityName().c_str());
-        return true;
-    }
     for (auto& workStatus : runningWorks) {
+        // extension的uid为0或-1表示进程信息不可用（正在创建或查询失败），不做本次校验
         if (workStatus != nullptr &&
             extInfo.extension.GetBundleName() == workStatus->bundleName_ &&
             extInfo.extension.GetAbilityName() == workStatus->abilityName_ &&
-            extInfo.uid == workStatus->uid_) {
+            (extInfo.uid == workStatus->uid_ || extInfo.uid <= 0) {
+            if (extInfo.uid <= 0) {
+                WS_HILOGD("Guard thread: extension bundleName=%{public}s abilityName=%{public}s is creating",
+                    extInfo.extension.GetBundleName().c_str(), extInfo.extension.GetAbilityName().c_str());
+            }
             return true;
         }
     }
