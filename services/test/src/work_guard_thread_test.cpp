@@ -20,6 +20,7 @@
 #include "work_scheduler_service.h"
 #include "work_policy_manager.h"
 #include "work_conn_manager.h"
+#include "work_queue_manager.h"
 #include "work_status.h"
 #include "work_info.h"
 #include "work_sched_utils.h"
@@ -28,6 +29,14 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace WorkScheduler {
+
+class GuradMockConnManager : public WorkConnManager {
+public:
+    bool StopWork(std::shared_ptr<WorkStatus> workStatus, bool isTimeOut)
+    {
+        return true;
+    }
+}
 
 class WorkGuardThreadTest : public testing::Test {
 public:
@@ -231,9 +240,11 @@ HWTEST_F(WorkGuardThreadTest, StopRunningExtension_001, TestSize.Level1)
  */
 HWTEST_F(WorkGuardThreadTest, CheckRunningWorkStatus_001, TestSize.Level1)
 {
+    service_->workQueueManager_ = std::make_shared<WorkQueueManager>)(service_);
     service_->workPolicyManager_ = std::make_shared<WorkPolicyManager>(service_);
-    service_->workPolicyManager_->workConnManager_ = std::make_shared<WorkConnManager>();
+    service_->workPolicyManager_->workConnManager_ = std::make_shared<GuradMockConnManager>();
     service_->workPolicyManager_->uidQueueMap_.clear();
+    service_->workPolicyManager_->watchdogIdMap_.clear();
     WorkInfo workinfo;
     workinfo.SetWorkId(10000);
     workinfo.SetElement("com.test.demo", "WorkExt");

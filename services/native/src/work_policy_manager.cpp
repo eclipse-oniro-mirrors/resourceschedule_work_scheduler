@@ -1093,20 +1093,13 @@ void WorkPolicyManager::CleanOrphanWork(std::shared_ptr<WorkStatus> workStatus)
         WS_HILOGE("CleanOrphanWork: workStatus is null");
         return;
     }
+    auto wss = wss_.lock();
+    if (wss == nullptr) {
+        WS_HILOGE("wss_ lock failed");
+        return;
+    }
     WS_HILOGI("CleanOrphanWork workId:%{public}s", workStatus->workId_.c_str());
-    if (workConnManager_) {
-        workConnManager_->RemoveConnInfo(workStatus->workId_);
-    }
-    workStatus->StopHighPerfTimer(GetAllRunningWorkStatus());
-    if (!workStatus->IsRepeating()) {
-        workStatus->MarkStatus(WorkStatus::Status::REMOVED);
-        RemoveFromUidQueue(workStatus, workStatus->uid_);
-        RemoveFromReadyQueue(workStatus);
-    } else {
-        workStatus->ResetRunningFields();
-        workStatus->MarkStatus(WorkStatus::Status::WAIT_CONDITION);
-    }
-    RemoveWatchDog(workStatus);
+    wss->WatchdogTimeOut(workStatus);
 }
 
 void WorkPolicyManager::RevertToConditionReady(std::shared_ptr<WorkStatus> topWork)
