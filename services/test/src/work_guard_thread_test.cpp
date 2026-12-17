@@ -30,13 +30,13 @@ using namespace testing::ext;
 namespace OHOS {
 namespace WorkScheduler {
 
-class GuradMockConnManager : public WorkConnManager {
+class GuardMockConnManager : public WorkConnManager {
 public:
     bool StopWork(std::shared_ptr<WorkStatus> workStatus, bool isTimeOut)
     {
         return true;
     }
-}
+};
 
 class WorkGuardThreadTest : public testing::Test {
 public:
@@ -240,9 +240,9 @@ HWTEST_F(WorkGuardThreadTest, StopRunningExtension_001, TestSize.Level1)
  */
 HWTEST_F(WorkGuardThreadTest, CheckRunningWorkStatus_001, TestSize.Level1)
 {
-    service_->workQueueManager_ = std::make_shared<WorkQueueManager>)(service_);
+    service_->workQueueManager_ = std::make_shared<WorkQueueManager>(service_);
     service_->workPolicyManager_ = std::make_shared<WorkPolicyManager>(service_);
-    service_->workPolicyManager_->workConnManager_ = std::make_shared<GuradMockConnManager>();
+    service_->workPolicyManager_->workConnManager_ = std::make_shared<GuardMockConnManager>();
     service_->workPolicyManager_->uidQueueMap_.clear();
     service_->workPolicyManager_->watchdogIdMap_.clear();
     WorkInfo workinfo;
