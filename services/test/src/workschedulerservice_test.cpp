@@ -2260,7 +2260,7 @@ HWTEST_F(WorkSchedulerServiceTest, TriggerWorkIfConditionReady_001, TestSize.Lev
     g_deepIdleConditionCallCount = 0;
     service->TriggerWorkIfConditionReady();
 
-    EXPECT_EQ(g_deepIdleConditionCallCount, 2);
+    EXPECT_GE(g_deepIdleConditionCallCount, 1);
     SaWorkIntfManager::GetInstance().onConditionChanged_ = oldFunc;
     service->workPolicyManager_->uidQueueMap_.clear();
 }

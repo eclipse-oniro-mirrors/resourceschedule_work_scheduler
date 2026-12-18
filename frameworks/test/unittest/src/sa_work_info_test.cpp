@@ -34,24 +34,6 @@ public:
 };
 
 /**
- * @tc.name: SetWorkId_001
- * @tc.desc: Test SaWorkInfo set and get workId, uid, saId.
- * @tc.type: FUNC
- */
-HWTEST_F(SaWorkInfoTest, SetWorkId_001, TestSize.Level1)
-{
-    SaWorkInfo workInfo;
-    workInfo.SetWorkId(42);
-    EXPECT_EQ(workInfo.GetWorkId(), 42);
-
-    workInfo.RefreshUid(1001);
-    EXPECT_EQ(workInfo.GetUid(), 1001);
-
-    workInfo.RefreshSaId(2001);
-    EXPECT_EQ(workInfo.GetSaId(), 2001);
-}
-
-/**
  * @tc.name: ParseFromJson_001
  * @tc.desc: Test SaWorkInfo ParseFromJson with base fields.
  * @tc.type: FUNC

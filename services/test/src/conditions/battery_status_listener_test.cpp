@@ -63,7 +63,7 @@ public:
 class BatteryStatusListenerTest : public testing::Test {
 public:
     static void SetUpTestCase();
-    static void TearDownTestCase() {}
+    static void TearDownTestCase();
     void SetUp() {}
     void TearDown() {}
     static std::shared_ptr<TestBatteryStatusListener> listener_;
@@ -81,6 +81,15 @@ void BatteryStatusListenerTest::SetUpTestCase()
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_BATTERY_OKAY);
     EventFwk::CommonEventSubscribeInfo info(skill);
     subscriber_ = std::make_shared<BatteryStatusEventSubscriber>(info, *listener_);
+}
+
+void BatteryStatusListenerTest::TearDownTestCase()
+{
+    auto service = DelayedSingleton<WorkSchedulerService>::GetInstance();
+    if (service != nullptr) {
+        service->handler_.reset();
+        service->eventRunner_.reset();
+    }
 }
 
 static EventFwk::CommonEventData BuildBatteryStatusEvent(const std::string &action)

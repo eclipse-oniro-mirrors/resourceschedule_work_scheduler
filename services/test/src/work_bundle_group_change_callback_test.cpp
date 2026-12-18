@@ -33,7 +33,7 @@ namespace WorkScheduler {
 class WorkBundleGroupChangeCallbackTest : public testing::Test {
 public:
     static void SetUpTestCase();
-    static void TearDownTestCase() {}
+    static void TearDownTestCase();
     void SetUp() {}
     void TearDown() {}
     static std::shared_ptr<WorkSchedulerService> service_;
@@ -61,6 +61,14 @@ void WorkBundleGroupChangeCallbackTest::SetUpTestCase()
     }
     workQueueManager_ = service_->workQueueManager_;
     callback_ = std::make_shared<WorkBundleGroupChangeCallback>(workQueueManager_);
+}
+
+void WorkBundleGroupChangeCallbackTest::TearDownTestCase()
+{
+    if (service_ != nullptr) {
+        service_->handler_.reset();
+        service_->eventRunner_.reset();
+    }
 }
 
 static DeviceUsageStats::AppGroupCallbackInfo BuildCallbackInfo(int32_t newGroup, int32_t oldGroup,

@@ -64,7 +64,7 @@ public:
 class BatteryLevelListenerTest : public testing::Test {
 public:
     static void SetUpTestCase();
-    static void TearDownTestCase() {}
+    static void TearDownTestCase();
     void SetUp() {}
     void TearDown() {}
     static std::shared_ptr<TestBatteryLevelListener> listener_;
@@ -81,6 +81,15 @@ void BatteryLevelListenerTest::SetUpTestCase()
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_BATTERY_CHANGED);
     EventFwk::CommonEventSubscribeInfo info(skill);
     subscriber_ = std::make_shared<BatteryLevelEventSubscriber>(info, *listener_);
+}
+
+void BatteryLevelListenerTest::TearDownTestCase()
+{
+    auto service = DelayedSingleton<WorkSchedulerService>::GetInstance();
+    if (service != nullptr) {
+        service->handler_.reset();
+        service->eventRunner_.reset();
+    }
 }
 
 static EventFwk::CommonEventData BuildBatteryChangedEvent(int32_t capacity)
