@@ -44,6 +44,7 @@ const int32_t BEARER_BLUETOOTH = 2;
 const int32_t BEARER_ETHERNET = 3;
 const int32_t BEARER_WIFI_AWARE = 5;
 const int32_t NETWORK_EVENT_WAIT_MS = 800;
+const std::string WORKSCHEDULER_SERVICE_NAME = "WorkSchedulerService";
 
 class TestNetworkListener : public NetworkListener {
 public:
@@ -70,7 +71,7 @@ public:
 class NetworkListenerTest : public testing::Test {
 public:
     static void SetUpTestCase();
-    static void TearDownTestCase() {};
+    static void TearDownTestCase();
     void SetUp() {};
     void TearDown() {};
     static std::shared_ptr<WorkQueueManager> workQueueManager_;
@@ -87,7 +88,14 @@ std::shared_ptr<NetworkEventSubscriber> NetworkListenerTest::subscriber_ = nullp
 void NetworkListenerTest::SetUpTestCase()
 {
     std::shared_ptr<WorkSchedulerService> workSchedulerService_ = DelayedSingleton<WorkSchedulerService>::GetInstance();
-    workSchedulerService_->OnStart();
+    if (workSchedulerService_->eventRunner_ == nullptr) {
+        workSchedulerService_->eventRunner_ =
+            AppExecFwk::EventRunner::Create(WORKSCHEDULER_SERVICE_NAME, AppExecFwk::ThreadMode::FFRT);
+    }
+    if (workSchedulerService_->handler_ == nullptr) {
+        workSchedulerService_->handler_ =
+            std::make_shared<WorkEventHandler>(workSchedulerService_->eventRunner_, workSchedulerService_);
+    }
     workQueueManager_ = std::make_shared<WorkQueueManager>(workSchedulerService_);
     networkListener_ = std::make_shared<NetworkListener>(workQueueManager_, workSchedulerService_);
 
@@ -96,6 +104,15 @@ void NetworkListenerTest::SetUpTestCase()
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_CONNECTIVITY_CHANGE);
     EventFwk::CommonEventSubscribeInfo info(skill);
     subscriber_ = std::make_shared<NetworkEventSubscriber>(info, *testListener_);
+}
+
+void NetworkListenerTest::TearDownTestCase()
+{
+    auto service = DelayedSingleton<WorkSchedulerService>::GetInstance();
+    if (service != nullptr) {
+        service->handler_.reset();
+        service->eventRunner_.reset();
+    }
 }
 
 #ifdef COMMUNICATION_NETMANAGER_BASE_ENABLE
@@ -124,6 +141,7 @@ HWTEST_F(NetworkListenerTest, OnReceiveEvent_Connected_Cellular_001, TestSize.Le
     subscriber_->OnReceiveEvent(data);
     std::this_thread::sleep_for(std::chrono::milliseconds(NETWORK_EVENT_WAIT_MS));
     EXPECT_EQ(testListener_->callCount_, 1);
+    ASSERT_NE(testListener_->lastVal_, nullptr);
     EXPECT_EQ(testListener_->lastVal_->intVal, WorkCondition::NETWORK_TYPE_MOBILE);
 }
 
@@ -141,6 +159,7 @@ HWTEST_F(NetworkListenerTest, OnReceiveEvent_Connected_Wifi_001, TestSize.Level1
     subscriber_->OnReceiveEvent(data);
     std::this_thread::sleep_for(std::chrono::milliseconds(NETWORK_EVENT_WAIT_MS));
     EXPECT_EQ(testListener_->callCount_, 1);
+    ASSERT_NE(testListener_->lastVal_, nullptr);
     EXPECT_EQ(testListener_->lastVal_->intVal, WorkCondition::NETWORK_TYPE_WIFI);
 }
 
@@ -158,6 +177,7 @@ HWTEST_F(NetworkListenerTest, OnReceiveEvent_Connected_Bluetooth_001, TestSize.L
     subscriber_->OnReceiveEvent(data);
     std::this_thread::sleep_for(std::chrono::milliseconds(NETWORK_EVENT_WAIT_MS));
     EXPECT_EQ(testListener_->callCount_, 1);
+    ASSERT_NE(testListener_->lastVal_, nullptr);
     EXPECT_EQ(testListener_->lastVal_->intVal, WorkCondition::NETWORK_TYPE_BLUETOOTH);
 }
 
@@ -175,6 +195,7 @@ HWTEST_F(NetworkListenerTest, OnReceiveEvent_Connected_Ethernet_001, TestSize.Le
     subscriber_->OnReceiveEvent(data);
     std::this_thread::sleep_for(std::chrono::milliseconds(NETWORK_EVENT_WAIT_MS));
     EXPECT_EQ(testListener_->callCount_, 1);
+    ASSERT_NE(testListener_->lastVal_, nullptr);
     EXPECT_EQ(testListener_->lastVal_->intVal, WorkCondition::NETWORK_TYPE_ETHERNET);
 }
 
@@ -192,6 +213,7 @@ HWTEST_F(NetworkListenerTest, OnReceiveEvent_Connected_WifiAware_001, TestSize.L
     subscriber_->OnReceiveEvent(data);
     std::this_thread::sleep_for(std::chrono::milliseconds(NETWORK_EVENT_WAIT_MS));
     EXPECT_EQ(testListener_->callCount_, 1);
+    ASSERT_NE(testListener_->lastVal_, nullptr);
     EXPECT_EQ(testListener_->lastVal_->intVal, WorkCondition::NETWORK_TYPE_WIFI_P2P);
 }
 
@@ -209,6 +231,7 @@ HWTEST_F(NetworkListenerTest, OnReceiveEvent_Connected_UnknownNetType_001, TestS
     subscriber_->OnReceiveEvent(data);
     std::this_thread::sleep_for(std::chrono::milliseconds(NETWORK_EVENT_WAIT_MS));
     EXPECT_EQ(testListener_->callCount_, 1);
+    ASSERT_NE(testListener_->lastVal_, nullptr);
     EXPECT_EQ(testListener_->lastVal_->intVal, WorkCondition::NETWORK_TYPE_ANY);
 }
 
@@ -242,6 +265,7 @@ HWTEST_F(NetworkListenerTest, OnReceiveEvent_Disconnected_001, TestSize.Level1)
     subscriber_->OnReceiveEvent(data);
     std::this_thread::sleep_for(std::chrono::milliseconds(NETWORK_EVENT_WAIT_MS));
     EXPECT_EQ(testListener_->callCount_, 1);
+    ASSERT_NE(testListener_->lastVal_, nullptr);
     EXPECT_EQ(testListener_->lastVal_->intVal, WorkCondition::NETWORK_UNKNOWN);
 }
 #endif // COMMUNICATION_NETMANAGER_BASE_ENABLE

@@ -40,7 +40,6 @@ std::shared_ptr<WorkPolicyManager> MemoryPolicyTest::workPolicyManager_ = nullpt
 void MemoryPolicyTest::SetUpTestCase()
 {
     std::shared_ptr<WorkSchedulerService> workSchedulerService_ = std::make_shared<WorkSchedulerService>();
-    workSchedulerService_->Start();
     workPolicyManager_ = std::make_shared<WorkPolicyManager>(workSchedulerService_);
     memoryPolicy_ = std::make_shared<MemoryPolicy>(workPolicyManager_);
 }

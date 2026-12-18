@@ -85,7 +85,7 @@ public:
 class WorkQueueManagerTest : public testing::Test {
 public:
     static void SetUpTestCase();
-    static void TearDownTestCase() {}
+    static void TearDownTestCase();
     void SetUp() {}
     void TearDown() {}
     static std::shared_ptr<WorkQueueManager> workQueueManager_;
@@ -108,6 +108,15 @@ void WorkQueueManagerTest::SetUpTestCase()
         workSchedulerService_->workPolicyManager_->workConnManager_ = std::make_shared<WorkConnManager>();
     }
     workQueueManager_ = std::make_shared<WorkQueueManager>(workSchedulerService_);
+}
+
+void WorkQueueManagerTest::TearDownTestCase()
+{
+    auto service = DelayedSingleton<WorkSchedulerService>::GetInstance();
+    if (service != nullptr) {
+        service->handler_.reset();
+        service->eventRunner_.reset();
+    }
 }
 
 /**

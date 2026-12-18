@@ -59,7 +59,6 @@ std::shared_ptr<WorkPolicyManager> ThermalPolicyTest::workPolicyManager_ = nullp
 void ThermalPolicyTest::SetUpTestCase()
 {
     std::shared_ptr<WorkSchedulerService> workSchedulerService_ = std::make_shared<WorkSchedulerService>();
-    workSchedulerService_->Start();
     workPolicyManager_ = std::make_shared<WorkPolicyManager>(workSchedulerService_);
     thermalPolicy_ = std::make_shared<ThermalPolicy>(workPolicyManager_);
 }
