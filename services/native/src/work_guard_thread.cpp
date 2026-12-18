@@ -128,13 +128,11 @@ void WorkGuardThread::CheckRunningWorkStatus(const std::shared_ptr<WorkPolicyMan
                 continue;
             }
             WS_HILOGI("Guard thread: work %{public}s timeout, stopping it", workStatus->workId_.c_str());
-            if (StopRunningExtension(workStatus->bundleName_, workStatus->abilityName_, workStatus->uid_)) {
-                policyManager->CleanOrphanWork(workStatus);
-                WorkSchedUtil::HiSysEventException(EventErrorCode::TASK_GUARD,
-                    "timeout work cleaned, bundleName:" + workStatus->bundleName_ +
-                    ", abilityName:" + workStatus->abilityName_ +
-                    ", workId:" + workStatus->workId_);
-            }
+            policyManager->CleanOrphanWork(workStatus);
+            WorkSchedUtil::HiSysEventException(EventErrorCode::TASK_GUARD,
+                "timeout work cleaned, bundleName:" + workStatus->bundleName_ +
+                ", abilityName:" + workStatus->abilityName_ +
+                ", workId:" + workStatus->workId_);
         } else if (WorkSchedUtils::GetCurrentAccountId() == workStatus->userId_) {
             WS_HILOGI("Orphan task found: workId=%{public}s is RUNNING but no connection, cleaning state.",
                 workStatus->workId_.c_str());
@@ -174,9 +172,14 @@ bool WorkGuardThread::IsWorkInExtensionInfos(const std::shared_ptr<WorkStatus> w
         return false;
     }
     for (auto& extInfo : extensionInfos) {
+        // extension的uid为0或-1表示进程信息不可用（正在创建或查询失败），不做本次校验
         if (extInfo.extension.GetBundleName() == workStatus->bundleName_ &&
             extInfo.extension.GetAbilityName() == workStatus->abilityName_ &&
-            extInfo.uid == workStatus->uid_) {
+            (extInfo.uid == workStatus->uid_ || extInfo.uid <= 0)) {
+            if (extInfo.uid <= 0) {
+                WS_HILOGD("Guard thread: extension bundleName=%{public}s abilityName=%{public}s is creating",
+                    extInfo.extension.GetBundleName().c_str(), extInfo.extension.GetAbilityName().c_str());
+            }
             return true;
         }
     }
@@ -187,10 +190,15 @@ bool WorkGuardThread::IsExtensionInRunningWorks(const AppExecFwk::ExtensionRunni
     const std::vector<std::shared_ptr<WorkStatus>>& runningWorks)
 {
     for (auto& workStatus : runningWorks) {
+        // extension的uid为0或-1表示进程信息不可用（正在创建或查询失败），不做本次校验
         if (workStatus != nullptr &&
             extInfo.extension.GetBundleName() == workStatus->bundleName_ &&
             extInfo.extension.GetAbilityName() == workStatus->abilityName_ &&
-            extInfo.uid == workStatus->uid_) {
+            (extInfo.uid == workStatus->uid_ || extInfo.uid <= 0)) {
+            if (extInfo.uid <= 0) {
+                WS_HILOGD("Guard thread: extension bundleName=%{public}s abilityName=%{public}s is creating",
+                    extInfo.extension.GetBundleName().c_str(), extInfo.extension.GetAbilityName().c_str());
+            }
             return true;
         }
     }
