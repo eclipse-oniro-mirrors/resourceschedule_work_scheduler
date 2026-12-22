@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#include <chrono>
+#include <thread>
 #include <gtest/gtest.h>
 #include "background_loader/background_loader_database.h"
 #include "background_loader/background_loader_mgr.h"
@@ -23,6 +25,23 @@ using namespace testing::ext;
 using namespace OHOS::ResourceSchedule;
 namespace OHOS {
 namespace WorkScheduler {
+
+namespace {
+constexpr int32_t DB_SETUP_RETRY_MAX_TIMES = 50;
+constexpr int32_t DB_SETUP_RETRY_INTERVAL_MS = 100;
+}
+
+static bool InitAndCleanTables(BackgroundLoaderDatabase& db)
+{
+    for (int32_t i = 0; i < DB_SETUP_RETRY_MAX_TIMES; ++i) {
+        if (db.Init() && db.ExecuteSql("DELETE FROM BackgroundLoaderTask;")
+            && db.ExecuteSql("DELETE FROM BlockList;")) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(DB_SETUP_RETRY_INTERVAL_MS));
+    }
+    return false;
+}
 
 static TaskRow MakeTaskRow(int32_t uid, const std::string& bundle, const std::string& ability,
     int32_t appIndex, int32_t taskId)
@@ -44,9 +63,7 @@ public:
     void SetUp() override
     {
         db_ = std::make_unique<BackgroundLoaderDatabase>();
-        ASSERT_TRUE(db_->Init());
-        ASSERT_TRUE(db_->ExecuteSql("DELETE FROM BackgroundLoaderTask;"));
-        ASSERT_TRUE(db_->ExecuteSql("DELETE FROM BlockList;"));
+        ASSERT_TRUE(InitAndCleanTables(*db_));
     }
     void TearDown() override
     {
