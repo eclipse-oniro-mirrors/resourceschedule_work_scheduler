@@ -84,6 +84,9 @@
 #include "background_loader/background_loader_mgr.h"
 #include "want.h"
 #include "work_guard_thread.h"
+#ifdef CAR_PLATFORM
+#include "conditions/res_auto_idle_listener.h"
+#endif
 
 extern "C" void ReportDataInProcess(uint32_t resType, int64_t value, const nlohmann::json& payload);
 
@@ -633,7 +636,9 @@ void WorkSchedulerService::WorkQueueManagerInit(const std::shared_ptr<AppExecFwk
     auto storageListener = make_shared<StorageListener>(workQueueManager_);
     auto timerListener = make_shared<TimerListener>(workQueueManager_, runner);
     auto groupListener = make_shared<GroupListener>(workQueueManager_, runner);
+#ifndef CAR_PLATFORM
     auto screenListener = make_shared<ScreenListener>(workQueueManager_, shared_from_this());
+#endif
 
     workQueueManager_->AddListener(WorkCondition::Type::NETWORK, networkListener);
 #ifdef POWERMGR_BATTERY_MANAGER_ENABLE
@@ -644,7 +649,12 @@ void WorkSchedulerService::WorkQueueManagerInit(const std::shared_ptr<AppExecFwk
     workQueueManager_->AddListener(WorkCondition::Type::STORAGE, storageListener);
     workQueueManager_->AddListener(WorkCondition::Type::TIMER, timerListener);
     workQueueManager_->AddListener(WorkCondition::Type::GROUP, groupListener);
+#ifdef CAR_PLATFORM
+    auto resAutoIdleListener = make_shared<ResAutoIdleListener>(workQueueManager_, shared_from_this());
+    workQueueManager_->AddListener(WorkCondition::Type::DEEP_IDLE, resAutoIdleListener);
+#else
     workQueueManager_->AddListener(WorkCondition::Type::DEEP_IDLE, screenListener);
+#endif
 
 #ifdef DEVICE_USAGE_STATISTICS_ENABLE
     GroupObserverInit();
@@ -1763,6 +1773,39 @@ int32_t WorkSchedulerService::StopDeepIdleWorks()
     }
     return ERR_OK;
 }
+
+#ifdef CAR_PLATFORM
+void WorkSchedulerService::ReportDeepIdleWorkStart(const std::shared_ptr<WorkInfo>& workInfo)
+{
+    if (workInfo == nullptr) {
+        return;
+    }
+    nlohmann::json payload;
+    payload["bundleName"] = workInfo->GetBundleName();
+    payload["workId"] = std::to_string(workInfo->GetWorkId());
+    payload["uid"] = std::to_string(workInfo->GetUid());
+    payload["isSA"] = workInfo->IsSA() ? "true" : "false";
+    ReportDataInProcess(ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_WORK, 0, payload);
+    WS_HILOGD("report deepIdleWork start to strategy.");
+}
+
+void WorkSchedulerService::ReportDeepIdleWorkStop(const std::shared_ptr<WorkInfo>& workInfo,
+    uint64_t duration)
+{
+    if (workInfo == nullptr) {
+        return;
+    }
+    nlohmann::json payload;
+    payload["bundleName"] = workInfo->GetBundleName();
+    payload["workId"] = std::to_string(workInfo->GetWorkId());
+    payload["uid"] = std::to_string(workInfo->GetUid());
+    payload["isSA"] = workInfo->IsSA() ? "true" : "false";
+    payload["duration"] = std::to_string(duration);
+    payload["reason"] = "deep_idle_exit";
+    ReportDataInProcess(ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_WORK, 1, payload);
+    WS_HILOGD("report deepIdleWork stop to strategy.");
+}
+#endif
 
 int32_t WorkSchedulerService::SetWorkSchedulerConfig(const std::string &configData, int32_t sourceType)
 {

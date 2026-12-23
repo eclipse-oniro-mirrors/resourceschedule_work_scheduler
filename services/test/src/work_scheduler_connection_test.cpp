@@ -26,6 +26,20 @@
 #include "work_conn_manager.h"
 #include "work_sched_data_manager.h"
 #include "work_status.h"
+#ifdef CAR_PLATFORM
+#include "res_type.h"
+namespace OHOS {
+namespace WorkScheduler {
+namespace TestStub {
+void ResetReportData();
+int32_t GetReportDataCallCount();
+uint32_t GetReportDataResType();
+int64_t GetReportDataValue();
+std::string GetReportDataPayload();
+} // namespace TestStub
+} // namespace WorkScheduler
+} // namespace OHOS
+#endif
 
 using namespace testing::ext;
 using namespace std;
@@ -113,5 +127,39 @@ HWTEST_F(WorkSchedulerConnectionTest, OnAbilityConnectDone_001, TestSize.Level1)
     EXPECT_FALSE(workStatus->IsDebugTask());
     wpm->uidQueueMap_.clear();
 }
+
+#ifdef CAR_PLATFORM
+/**
+ * @tc.name: OnAbilityConnectDone_DeepIdleWork_ReportsStart
+ * @tc.desc: Test OnAbilityConnectDone reports a started deep idle work to res_sched on car.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WorkSchedulerConnectionTest, OnAbilityConnectDone_DeepIdleWork_ReportsStart, TestSize.Level1)
+{
+    TestStub::ResetReportData();
+    std::shared_ptr<WorkInfo> workInfo = std::make_shared<WorkInfo>();
+    workInfo->SetWorkId(9527);
+    workInfo->SetElement("com.test.deepidle", "DeepIdleAbility");
+    workInfo->RefreshUid(29527);
+    workInfo->RequestDeepIdle(true);
+
+    sptr<ISystemAbilityManager> samgr = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+    ASSERT_TRUE(samgr != nullptr);
+    sptr<IRemoteObject> remoteObject = samgr->GetSystemAbility(WORK_SCHEDULE_SERVICE_ID);
+    ASSERT_TRUE(remoteObject != nullptr);
+    auto conn = std::make_shared<WorkSchedulerConnection>(workInfo);
+    AppExecFwk::ElementName element;
+    conn->OnAbilityConnectDone(element, remoteObject, 0);
+
+    EXPECT_EQ(TestStub::GetReportDataCallCount(), 1);
+    EXPECT_EQ(TestStub::GetReportDataResType(), ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_WORK);
+    EXPECT_EQ(TestStub::GetReportDataValue(), 0);
+    auto payload = nlohmann::json::parse(TestStub::GetReportDataPayload());
+    EXPECT_EQ(payload["bundleName"].get<std::string>(), "com.test.deepidle");
+    EXPECT_EQ(payload["workId"].get<std::string>(), "9527");
+    EXPECT_EQ(payload["uid"].get<std::string>(), "29527");
+    EXPECT_TRUE(conn->IsConnected());
+}
+#endif // CAR_PLATFORM
 }
 }

@@ -36,6 +36,10 @@
 #include "net_supplier_info.h"
 #include "work_standby_state_change_callback.h"
 #include "work_policy_manager.h"
+#ifdef CAR_PLATFORM
+#include "conditions/res_auto_idle_listener.h"
+#include "res_type.h"
+#endif
 
 void OHOS::RefBase::DecStrongRef(void const* obj) {}
 
@@ -201,7 +205,7 @@ namespace WorkScheduler {
         argsInStr.push_back("-watchdog_time");
         argsInStr.push_back("5000");
         workSchedulerService_->DumpProcessForEngMode(argsInStr, result);
-        
+
         argsInStr.clear();
         result.clear();
         argsInStr.push_back("-min_interval");
@@ -281,7 +285,7 @@ namespace WorkScheduler {
     void OnScreenListener()
     {
         ScreenListener screenListener(workSchedulerService_->workQueueManager_, workSchedulerService_);
-        
+
         screenListener.Start();
         EventFwk::CommonEventData data;
         screenListener.commonEventSubscriber->OnReceiveEvent(data);
@@ -366,6 +370,57 @@ namespace WorkScheduler {
         networkListener.Stop();
     }
 
+#ifdef CAR_PLATFORM
+    void OnResAutoIdleListener()
+    {
+        if (workSchedulerService_->workQueueManager_ == nullptr) {
+            return;
+        }
+        auto resAutoIdleListener = std::make_shared<ResAutoIdleListener>(
+            workSchedulerService_->workQueueManager_, workSchedulerService_);
+        resAutoIdleListener->Start();
+
+        sptr<ResAutoIdleListener::InnerEventListener> innerListener =
+            new (std::nothrow) ResAutoIdleListener::InnerEventListener(*resAutoIdleListener);
+        std::unordered_map<std::string, std::string> extInfo;
+        extInfo["bundleName"] = "bundleName";
+        extInfo["workId"] = "10000";
+        if (innerListener != nullptr) {
+            innerListener->OnReceiveEvent(
+                ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_WORK, 0, extInfo);
+            innerListener->OnReceiveEvent(
+                ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_WORK, 1, extInfo);
+            innerListener->OnReceiveEvent(
+                ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_WORK,
+                WorkCondition::DeepIdle::DEEP_IDLE_UNKNOWN, extInfo);
+            innerListener->OnReceiveEvent(
+                ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_WORK + 1, 0, extInfo);
+        }
+        resAutoIdleListener->OnConditionChanged(WorkCondition::Type::DEEP_IDLE,
+            std::make_shared<DetectorValue>(0, 0, true, std::string()));
+        resAutoIdleListener->HandleEventValue(0);
+        resAutoIdleListener->HandleEventValue(1);
+        resAutoIdleListener->HandleEventValue(WorkCondition::DeepIdle::DEEP_IDLE_UNKNOWN);
+        resAutoIdleListener->Stop();
+    }
+
+    void OnReportDeepIdleWork()
+    {
+        WorkInfo workInfo = CreateWorkInfo();
+        workInfo.RequestDeepIdle(true);
+        auto deepIdleWorkInfo = std::make_shared<WorkInfo>(workInfo);
+        workSchedulerService_->ReportDeepIdleWorkStart(deepIdleWorkInfo);
+        workSchedulerService_->ReportDeepIdleWorkStop(deepIdleWorkInfo, deepIdleWorkInfo->GetTimeInterval());
+
+        deepIdleWorkInfo->saId_ = deepIdleWorkInfo->GetUid();
+        workSchedulerService_->ReportDeepIdleWorkStart(deepIdleWorkInfo);
+        workSchedulerService_->ReportDeepIdleWorkStop(deepIdleWorkInfo, 0);
+
+        workSchedulerService_->ReportDeepIdleWorkStart(nullptr);
+        workSchedulerService_->ReportDeepIdleWorkStop(nullptr, 0);
+    }
+#endif
+
     void OnReceiveEvent()
     {
         OnBatteryLevelListener();
@@ -374,6 +429,9 @@ namespace WorkScheduler {
         OnScreenListener();
         OnStorageListener();
         OnNetworkListener();
+#ifdef CAR_PLATFORM
+        OnResAutoIdleListener();
+#endif
     }
 
     void TriggerWork(WorkInfo &workInfo)
@@ -424,6 +482,7 @@ namespace WorkScheduler {
         subscriber.OnAppEfficiencyResourcesReset(resourceInfo);
     }
 
+#ifdef DEVICE_STANDBY_ENABLE
     void OnWorkStandbyStateChange()
     {
         workSchedulerService_->standbyStateObserver_->OnDeviceIdleMode(true, false);
@@ -431,6 +490,7 @@ namespace WorkScheduler {
         workSchedulerService_->standbyStateObserver_->OnDeviceIdleMode(false, true);
         workSchedulerService_->standbyStateObserver_->OnAllowListChanged(0, "bundlename", allowType, true);
     }
+#endif
 
     void OnWorkBundleGroupChange()
     {
@@ -451,7 +511,7 @@ namespace WorkScheduler {
         MessageOption option;
         workSchedulerService_ = DelayedSingleton<WorkSchedulerService>::GetInstance();
         uint32_t code = static_cast<int32_t>(IWorkSchedServiceIpcCode::COMMAND_START_WORK);
-        
+
         workSchedulerService_->OnStart();
         workSchedulerService_->InitWorkSchedPluginMgr();
         if (!workSchedulerService_->ready_) {
@@ -460,8 +520,12 @@ namespace WorkScheduler {
         if (workSchedulerService_->workQueueManager_ == nullptr) {
             return false;
         }
-        if (workSchedulerService_->standbyStateObserver_ == nullptr ||
-            workSchedulerService_->groupObserver_ == nullptr) {
+#ifdef DEVICE_STANDBY_ENABLE
+        if (workSchedulerService_->standbyStateObserver_ == nullptr) {
+            return false;
+        }
+#endif
+        if (workSchedulerService_->groupObserver_ == nullptr) {
             return false;
         }
         if (workSchedulerService_->workPolicyManager_ == nullptr ||
@@ -469,11 +533,11 @@ namespace WorkScheduler {
             return false;
         }
         OnProcEfficiencyResourcesChange();
+#ifdef DEVICE_STANDBY_ENABLE
         OnWorkStandbyStateChange();
+#endif
         OnWorkBundleGroupChange();
-        if (workSchedulerService_->checkBundle_) {
-            workSchedulerService_->checkBundle_ = false;
-        }
+        workSchedulerService_->checkBundle_ = workSchedulerService_->checkBundle_? false : true;
 
         WorkInfo workInfo = CreateWorkInfo();
         if (!dataMessageParcel.WriteParcelable(&workInfo)) {
@@ -482,6 +546,9 @@ namespace WorkScheduler {
         workSchedulerService_->OnRemoteRequest(code, dataMessageParcel, reply, option);
         workSchedulerService_->TriggerWorkIfConditionReady();
         TriggerWork(workInfo);
+#ifdef CAR_PLATFORM
+        OnReportDeepIdleWork();
+#endif
         workSchedulerService_->StopAndClearWorks();
         workSchedulerService_->OnStop();
         return true;

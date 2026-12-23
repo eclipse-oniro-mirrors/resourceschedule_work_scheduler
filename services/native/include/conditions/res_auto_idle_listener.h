@@ -54,7 +54,7 @@ private:
 
     std::shared_ptr<WorkQueueManager> workQueueManager_;
     std::shared_ptr<WorkSchedulerService> service_;
-    sptr<ResourceSchedule::ResSchedEventListener> innerListener_;
+    sptr<ResourceSchedule::ResSchedEventListener> innerListener_ = nullptr;
 };
 } // namespace WorkScheduler
 } // namespace OHOS

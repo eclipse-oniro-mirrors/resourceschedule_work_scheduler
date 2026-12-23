@@ -62,6 +62,11 @@ void WorkSchedulerConnection::OnAbilityConnectDone(
         return;
     }
     proxy_->OnWorkStart(*workInfo_);
+#ifdef CAR_PLATFORM
+    if (workInfo_->GetDeepIdle() == WorkCondition::DeepIdle::DEEP_IDLE_IN) {
+        service->ReportDeepIdleWorkStart(workInfo_);
+    }
+#endif
     WS_HILOGI("On ability connectDone, workId = %{public}d.", workInfo_->GetWorkId());
     isConnected_.store(true);
     // 调试命令拉起的其他任务重置debugTask_

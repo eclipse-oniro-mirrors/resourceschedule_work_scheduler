@@ -29,6 +29,9 @@
 #include <cinttypes>
 #include "work_sched_constants.h"
 #include "work_sched_hisysevent_report.h"
+#ifdef CAR_PLATFORM
+#include "work_scheduler_service.h"
+#endif
 
 #ifdef DEVICE_STANDBY_ENABLE
 #include "standby_service_client.h"
@@ -162,6 +165,14 @@ bool WorkConnManager::StopWork(shared_ptr<WorkStatus> workStatus, bool isTimeOut
         DevStandbyMgr::StandbyServiceClient::GetInstance().ReportWorkSchedulerStatus(false,
             workStatus->uid_, workStatus->bundleName_);
 #endif // DEVICE_STANDBY_ENABLE
+#ifdef CAR_PLATFORM
+        // 闲时应用任务停止即上报，不要求 start
+        if (workStatus->workInfo_ != nullptr &&
+            workStatus->workInfo_->GetDeepIdle() == WorkCondition::DeepIdle::DEEP_IDLE_IN) {
+            DelayedSingleton<WorkSchedulerService>::GetInstance()->ReportDeepIdleWorkStop(
+                workStatus->workInfo_, workStatus->GetDuration());
+        }
+#endif
     }
     return true;
 }
