@@ -465,13 +465,7 @@ HWTEST_F(WorkQueueManagerTest, SetIdleTime_002, TestSize.Level1)
     int32_t originalIdleTime = g_deepIdleScreenOffTimeMin.load();
     workQueueManager_->listenerMap_.clear();
     workQueueManager_->SetIdleTime(60000);
-    // No DEEP_IDLE listener is registered, so only the stored value is observable.
-#ifdef CAR_PLATFORM
-    // Car deep idle is event driven, so the configured idle time is not stored.
-    EXPECT_EQ(g_deepIdleScreenOffTimeMin.load(), originalIdleTime);
-#else
     EXPECT_EQ(g_deepIdleScreenOffTimeMin.load(), 60000);
-#endif
     g_deepIdleScreenOffTimeMin.store(originalIdleTime);
 }
 
