@@ -1413,12 +1413,20 @@ std::string WorkSchedulerService::DumpExemptionBundles()
     return bundles;
 }
 
+<<<<<<< HEAD
 void WorkSchedulerService::DumpSetNapState(const std::string& value, std::string& result)
+=======
+void WorkSchedulerService::DumpSetNapState(const std::string &value, std::string &result)
+>>>>>>> e7e7e5759a29cd0cbd0eeb2dcdbadd3ad9327219
 {
 #ifdef DEVICE_STANDBY_ENABLE
     sptr<WorkStandbyStateChangeCallback> standbyObserver;
     {
+<<<<<<< HEAD
         std::lock_guard<ffrt::mutex> observerLock(observerMutex_);
+=======
+        std::lock_guard<ffrt::mutex> lock(observerMutex_);
+>>>>>>> e7e7e5759a29cd0cbd0eeb2dcdbadd3ad9327219
         standbyObserver = standbyStateObserver_;
     }
 
