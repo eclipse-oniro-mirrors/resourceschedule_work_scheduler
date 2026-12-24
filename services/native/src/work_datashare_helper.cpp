@@ -51,10 +51,10 @@ __attribute__((no_sanitize("cfi"))) bool WorkDatashareHelper::GetStringValue(con
         WS_HILOGE("helper->Query return nullptr");
         return false;
     }
-    int32_t count;
-    resultSet->GetRowCount(count);
-    if (count == 0) {
-        WS_HILOGW("not found value, key=%{public}s, count=%{public}d", key.c_str(), count);
+    int32_t count = 0;
+    int32_t result = resultSet->GetRowCount(count);
+    if (result != DataShare::E_OK || count <= 0) {
+        WS_HILOGW("not found value, key=%{public}s, ret=%{public}d, count=%{public}d", key.c_str(), result, count);
         resultSet->Close();
         return false;
     }

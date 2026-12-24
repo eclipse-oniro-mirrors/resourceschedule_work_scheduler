@@ -126,7 +126,7 @@ void ScreenListenerTest::SetUpTestCase()
 #endif
     skills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_OFF);
     EventFwk::CommonEventSubscribeInfo info(skills);
-    subscriber_ = std::make_shared<ScreenEventSubscriber>(info, *testListener_);
+    subscriber_ = std::make_shared<ScreenEventSubscriber>(info, testListener_);
 }
 
 static EventFwk::CommonEventData BuildScreenEvent(const std::string &action)
@@ -350,8 +350,8 @@ HWTEST_F(ScreenListenerTest, StopTimer_001, TestSize.Level1)
 
 /**
  * @tc.name: StopTimer_002
- * @tc.desc: Test ScreenListener StopTimer success resets timerId_ to 0 and failure keeps it,
- *           with DestroyTimer short-circuited when StopTimer fails.
+ * @tc.desc: Test ScreenListener StopTimer always resets timerId_ to 0; when StopTimer fails,
+ *           DestroyTimer is still attempted as best effort.
  * @tc.type: FUNC
  * @tc.require: I8JBRY
  */
@@ -376,9 +376,9 @@ HWTEST_F(ScreenListenerTest, StopTimer_002, TestSize.Level1)
     g_mockDestroyTimerCallCount = 0;
     g_mockStopTimerResult = false;
     listener->StopTimer();
-    EXPECT_EQ(listener->saIdTimeInfoMap_[100].timerId_, 500u);
+    EXPECT_EQ(listener->saIdTimeInfoMap_[100].timerId_, 0u);
     EXPECT_EQ(g_mockStopTimerCallCount, 1);
-    EXPECT_EQ(g_mockDestroyTimerCallCount, 0);
+    EXPECT_EQ(g_mockDestroyTimerCallCount, 1);
 
     g_mockStopTimerResult = true;
     g_mockDestroyTimerResult = true;

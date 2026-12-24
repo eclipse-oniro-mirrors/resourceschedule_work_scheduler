@@ -83,7 +83,7 @@ void AppDataClearListenerTest::SetUpTestCase()
     skill.AddEvent(CommonEventSupport::COMMON_EVENT_USER_SWITCHED);
     skill.AddEvent(CommonEventSupport::COMMON_EVENT_USER_STARTED);
     CommonEventSubscribeInfo info(skill);
-    subscriber_ = std::make_shared<AppDataClearSubscriber>(info, *testListener_);
+    subscriber_ = std::make_shared<AppDataClearSubscriber>(info, testListener_);
 }
 
 static CommonEventData BuildEvent(const std::string &action, const std::string &bundle, int32_t uid)

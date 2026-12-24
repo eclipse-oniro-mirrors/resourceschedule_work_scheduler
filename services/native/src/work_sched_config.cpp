@@ -48,7 +48,11 @@ void WorkSchedulerConfig::InitActiveGroupWhitelist(const std::string &configData
     }
     nlohmann::json appArray = jsonObj[ACTIVE_GROUP_WHITELIST];
     for (const auto &app : appArray) {
-        activeGroupWhitelist_.insert(app);
+        if (!app.is_string()) {
+            WS_HILOGE("app is not string type");
+            continue;
+        }
+        activeGroupWhitelist_.insert(app.get<std::string>());
     }
     for (const auto &app : activeGroupWhitelist_) {
         WS_HILOGI("activeGroupWhitelist_: %{public}s.", app.c_str());

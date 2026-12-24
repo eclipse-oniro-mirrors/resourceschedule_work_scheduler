@@ -55,6 +55,13 @@ ErrCode WorkSchedulerSrvClient::Connect(int32_t errCode)
         return errCode;
     }
     iWorkSchedService_ = iface_cast<IWorkSchedService>(remoteObject_);
+    if (iWorkSchedService_ == nullptr) {
+        WS_HILOGE("iface_cast<IWorkSchedService> failed!");
+        if (remoteObject_->IsProxyObject()) {
+            remoteObject_->RemoveDeathRecipient(deathRecipient_);
+        }
+        return errCode;
+    }
     WS_HILOGD("Connecting WorkSchedService success.");
     return ERR_OK;
 }

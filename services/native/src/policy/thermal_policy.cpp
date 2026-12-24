@@ -51,8 +51,9 @@ ThermalPolicy::~ThermalPolicy()
 
 int32_t ThermalPolicy::GetThermalLevel()
 {
-    if (workPolicyManager_ != nullptr) {
-        int32_t dumpThermalLevel = workPolicyManager_->GetDumpSetThermalLevel();
+    auto workPolicyManager = workPolicyManager_.lock();
+    if (workPolicyManager != nullptr) {
+        int32_t dumpThermalLevel = workPolicyManager->GetDumpSetThermalLevel();
         if (dumpThermalLevel >= 0) {
             WS_HILOGI("dump set thermalLevel: %{public}d", dumpThermalLevel);
             return dumpThermalLevel;

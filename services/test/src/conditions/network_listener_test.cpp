@@ -103,7 +103,7 @@ void NetworkListenerTest::SetUpTestCase()
     EventFwk::MatchingSkills skill;
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_CONNECTIVITY_CHANGE);
     EventFwk::CommonEventSubscribeInfo info(skill);
-    subscriber_ = std::make_shared<NetworkEventSubscriber>(info, *testListener_);
+    subscriber_ = std::make_shared<NetworkEventSubscriber>(info, testListener_);
 }
 
 void NetworkListenerTest::TearDownTestCase()

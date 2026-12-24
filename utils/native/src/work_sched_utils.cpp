@@ -141,6 +141,10 @@ bool WorkSchedUtils::CheckExtensionInfos(const string &bundleName, const string 
         return false;
     }
     sptr<IBundleMgr> bundleMgr = iface_cast<IBundleMgr>(remoteObject);
+    if (bundleMgr == nullptr) {
+        WS_HILOGE("iface_cast IBundleMgr failed.");
+        return false;
+    }
     BundleInfo bundleInfo;
     if (!bundleMgr->GetBundleInfo(bundleName,
         BundleFlag::GET_BUNDLE_WITH_EXTENSION_INFO,

@@ -281,26 +281,28 @@ namespace WorkScheduler {
     void OnScreenListener()
     {
         ScreenListener screenListener(workSchedulerService_->workQueueManager_, workSchedulerService_);
-        
-        screenListener.Start();
+        auto screenListener = std::make_shared<ScreenListener>(workSchedulerService_->workQueueManager_,
+            workSchedulerService_);
+
+        screenListener->Start();
         EventFwk::CommonEventData data;
-        screenListener.commonEventSubscriber->OnReceiveEvent(data);
+        screenListener->commonEventSubscriber->OnReceiveEvent(data);
 
         EventFwk::Want want;
         want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_OFF);
         data.SetWant(want);
-        screenListener.commonEventSubscriber->OnReceiveEvent(data);
+        screenListener->commonEventSubscriber->OnReceiveEvent(data);
 
 #ifdef CAR_PLATFORM
         want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_ON);
         data.SetWant(want);
-        screenListener.commonEventSubscriber->OnReceiveEvent(data);
+        screenListener->commonEventSubscriber->OnReceiveEvent(data);
 #endif
 
         want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_BATTERY_CHANGED);
         data.SetWant(want);
-        screenListener.commonEventSubscriber->OnReceiveEvent(data);
-        screenListener.Stop();
+        screenListener->commonEventSubscriber->OnReceiveEvent(data);
+        screenListener->Stop();
     }
 
     void OnStorageListener()

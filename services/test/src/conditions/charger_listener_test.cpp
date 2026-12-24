@@ -74,7 +74,7 @@ void ChargerListenerTest::SetUpTestCase()
     skills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_POWER_CONNECTED);
     skills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_POWER_DISCONNECTED);
     EventFwk::CommonEventSubscribeInfo info(skills);
-    subscriber_ = std::make_shared<ChargerEventSubscriber>(info, *listener_);
+    subscriber_ = std::make_shared<ChargerEventSubscriber>(info, listener_);
 }
 
 static EventFwk::CommonEventData BuildChargerEvent(const std::string &action, int32_t code)

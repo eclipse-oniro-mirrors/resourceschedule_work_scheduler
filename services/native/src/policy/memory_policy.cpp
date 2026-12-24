@@ -42,8 +42,9 @@ MemoryPolicy::~MemoryPolicy()
 
 int32_t MemoryPolicy::GetMemAvailable()
 {
-    if (workPolicyManager_ != nullptr) {
-        int32_t dumpSetMemory = workPolicyManager_->GetDumpSetMemory();
+    auto workPolicyManager = workPolicyManager_.lock();
+    if (workPolicyManager != nullptr) {
+        int32_t dumpSetMemory = workPolicyManager->GetDumpSetMemory();
         if (dumpSetMemory != -1) {
             WS_HILOGD("dump set memory:%{public}d", dumpSetMemory);
             return dumpSetMemory;

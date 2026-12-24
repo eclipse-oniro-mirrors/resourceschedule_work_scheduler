@@ -25,10 +25,15 @@
 namespace OHOS {
 namespace WorkScheduler {
 ChargerEventSubscriber::ChargerEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
-    ChargerListener &listener) : EventFwk::CommonEventSubscriber(subscribeInfo), listener_(listener) {}
+    std::weak_ptr<ChargerListener> listener) : EventFwk::CommonEventSubscriber(subscribeInfo), listener_(listener) {}
 
 void ChargerEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &data)
 {
+    auto listener = listener_.lock();
+    if (listener == nullptr) {
+        WS_HILOGE("listener is nullptr");
+        return;
+    }
     const std::string action = data.GetWant().GetAction();
     WS_HILOGD("OnReceiveEvent get action: %{public}s", action.c_str());
 
@@ -37,19 +42,19 @@ void ChargerEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &dat
         switch (type) {
             case static_cast<int32_t>(PowerMgr::BatteryPluggedType::PLUGGED_TYPE_AC):
                 WS_HILOGI("Condition changed: CHARGER_PLUGGED_AC");
-                listener_.OnConditionChanged(WorkCondition::Type::CHARGER,
+                listener->OnConditionChanged(WorkCondition::Type::CHARGER,
                     std::make_shared<DetectorValue>(WorkCondition::CHARGING_PLUGGED_AC,
                     0, true, std::string()));
                 break;
             case static_cast<int32_t>(PowerMgr::BatteryPluggedType::PLUGGED_TYPE_USB):
                 WS_HILOGI("Condition changed: CHARGER_PLUGGED_USB");
-                listener_.OnConditionChanged(WorkCondition::Type::CHARGER,
+                listener->OnConditionChanged(WorkCondition::Type::CHARGER,
                     std::make_shared<DetectorValue>(WorkCondition::CHARGING_PLUGGED_USB,
                     0, true, std::string()));
                 break;
             case static_cast<int32_t>(PowerMgr::BatteryPluggedType::PLUGGED_TYPE_WIRELESS):
                 WS_HILOGI("Condition changed: CHARGER_WIRELESS");
-                listener_.OnConditionChanged(WorkCondition::Type::CHARGER,
+                listener->OnConditionChanged(WorkCondition::Type::CHARGER,
                     std::make_shared<DetectorValue>(WorkCondition::CHARGING_PLUGGED_WIRELESS,
                     0, true, std::string()));
                 break;
@@ -62,7 +67,7 @@ void ChargerEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &dat
             case static_cast<int32_t>(PowerMgr::BatteryPluggedType::PLUGGED_TYPE_NONE):
             case static_cast<int32_t>(PowerMgr::BatteryPluggedType::PLUGGED_TYPE_BUTT):
                 WS_HILOGI("Condition changed: CHARGER_PLUGGED_UNPLUGGED");
-                listener_.OnConditionChanged(WorkCondition::Type::CHARGER,
+                listener->OnConditionChanged(WorkCondition::Type::CHARGER,
                     std::make_shared<DetectorValue>(WorkCondition::CHARGING_UNPLUGGED, 0, false, std::string()));
                 break;
             default:
@@ -71,7 +76,7 @@ void ChargerEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &dat
     }
 }
 
-std::shared_ptr<EventFwk::CommonEventSubscriber> CreateChargerEventSubscriber(ChargerListener &listener)
+std::shared_ptr<EventFwk::CommonEventSubscriber> CreateChargerEventSubscriber(std::weak_ptr<ChargerListener> listener)
 {
     EventFwk::MatchingSkills skills = EventFwk::MatchingSkills();
     skills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_POWER_CONNECTED);
@@ -96,7 +101,7 @@ bool ChargerListener::Start()
         return true;
     }
     WS_HILOGI("Charger listener start");
-    this->commonEventSubscriber = CreateChargerEventSubscriber(*this);
+    this->commonEventSubscriber = CreateChargerEventSubscriber(weak_from_this());
     return EventFwk::CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);
 }
 

@@ -27,7 +27,8 @@ class WorkQueueManager;
 class StorageListener;
 class StorageEventSubscriber : public EventFwk::CommonEventSubscriber {
 public:
-    StorageEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo, StorageListener &listener);
+    StorageEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
+        std::shared_ptr<StorageListener> listener);
     ~StorageEventSubscriber() override = default;
     /**
      * @brief The OnReceiveEvent callback.
@@ -36,9 +37,9 @@ public:
      */
     void OnReceiveEvent(const EventFwk::CommonEventData &data) override;
 private:
-    StorageListener &listener_;
+    std::weak_ptr<StorageListener> listener_;
 };
-class StorageListener : public IConditionListener {
+class StorageListener : public IConditionListener, public std::enable_shared_from_this<StorageListener> {
 public:
     explicit StorageListener(std::shared_ptr<WorkQueueManager> workQueueManager);
     ~StorageListener() override;

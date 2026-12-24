@@ -42,8 +42,9 @@ CpuPolicy::~CpuPolicy()
 
 int32_t CpuPolicy::GetCpuUsage()
 {
-    if (workPolicyManager_ != nullptr) {
-        int32_t dumpSetCpu = workPolicyManager_->GetDumpSetCpuUsage();
+    auto workPolicyManager = workPolicyManager_.lock();
+    if (workPolicyManager != nullptr) {
+        int32_t dumpSetCpu = workPolicyManager->GetDumpSetCpuUsage();
         if (0 < dumpSetCpu && dumpSetCpu <= CPU_UPPER_LIMIT) {
             WS_HILOGI("dump set cpu: %{public}d", dumpSetCpu);
             return dumpSetCpu;

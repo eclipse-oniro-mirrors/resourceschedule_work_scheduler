@@ -141,7 +141,6 @@ void AniWorkSchedulerExtension::BindContext(ani_env*env, std::shared_ptr<AAFwk::
     }
     ani_ref contextRef = nullptr;
     if (env->GlobalReference_Create(contextObj, &contextRef) != ANI_OK) {
-        env->GlobalReference_Delete(contextRef);
         WS_HILOGE("GlobalReference_Create contextObj failed");
         return;
     }

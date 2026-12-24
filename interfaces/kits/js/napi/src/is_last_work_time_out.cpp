@@ -69,12 +69,12 @@ napi_value ParseParameters(const napi_env &env, const napi_callback_info &info, 
     return Common::NapiGetNull(env);
 }
 
-napi_value CreatAndQueueAsyncWork(napi_env env, AsyncCallbackIsLastWorkTimeOut* asyncCallbackInfo)
+bool CreatAndQueueAsyncWork(napi_env env, AsyncCallbackIsLastWorkTimeOut* asyncCallbackInfo)
 {
     napi_value resourceName = nullptr;
-    NAPI_CALL(env, napi_create_string_latin1(env, "IsLastWorkTimeOut", NAPI_AUTO_LENGTH, &resourceName));
+    NAPI_CALL_BASE(env, napi_create_string_latin1(env, "IsLastWorkTimeOut", NAPI_AUTO_LENGTH, &resourceName), false);
 
-    NAPI_CALL(env, napi_create_async_work(env, nullptr, resourceName,
+    NAPI_CALL_BASE(env, napi_create_async_work(env, nullptr, resourceName,
         [](napi_env env, void *data) {
             AsyncCallbackIsLastWorkTimeOut *callbackInfo = static_cast<AsyncCallbackIsLastWorkTimeOut *>(data);
             callbackInfo->errorCode =
@@ -96,10 +96,10 @@ napi_value CreatAndQueueAsyncWork(napi_env env, AsyncCallbackIsLastWorkTimeOut* 
             }
         },
         static_cast<AsyncCallbackIsLastWorkTimeOut *>(asyncCallbackInfo),
-        &asyncCallbackInfo->asyncWork));
+        &asyncCallbackInfo->asyncWork), false);
 
-    NAPI_CALL(env, napi_queue_async_work(env, asyncCallbackInfo->asyncWork));
-    return nullptr;
+    NAPI_CALL_BASE(env, napi_queue_async_work(env, asyncCallbackInfo->asyncWork), false);
+    return true;
 }
 
 napi_value IsLastWorkTimeOut(napi_env env, napi_callback_info info)
@@ -126,9 +126,14 @@ napi_value IsLastWorkTimeOut(napi_env env, napi_callback_info info)
     WS_HILOGD("asyncCallbackInfo->workId: %{public}d", asyncCallbackInfo->workId);
     Common::PaddingAsyncWorkData(env, params.callback, *asyncCallbackInfo, promise);
 
-    CreatAndQueueAsyncWork(env, asyncCallbackInfo);
-    callbackPtr.release();
-
+    if (CreatAndQueueAsyncWork(env, asyncCallbackInfo)) {
+        callbackPtr.release();
+    } else {
+        WS_HILOGE("CreatAndQueueAsyncWork failed");
+        asyncCallbackInfo->errorCode = E_INNER_ERR;
+        Common::RetureCallbackPromise(env, *asyncCallbackInfo, Common::NapiGetNull(env));
+    }
+    
     WS_HILOGD("Is LastWork TimeOut napi end.");
     if (asyncCallbackInfo->isCallback) {
         return Common::NapiGetNull(env);

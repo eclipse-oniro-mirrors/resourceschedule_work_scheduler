@@ -24,7 +24,7 @@
 namespace OHOS {
 namespace WorkScheduler {
 class WorkQueueManager;
-class ChargerListener : public IConditionListener {
+class ChargerListener : public IConditionListener, public std::enable_shared_from_this<ChargerListener> {
 public:
     explicit ChargerListener(std::shared_ptr<WorkQueueManager> workQueueManager);
     ~ChargerListener() override;
@@ -57,7 +57,7 @@ private:
 class ChargerEventSubscriber : public EventFwk::CommonEventSubscriber {
 public:
     ChargerEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
-        ChargerListener &listener);
+        std::weak_ptr<ChargerListener> listener);
     ~ChargerEventSubscriber() override = default;
     /**
      * @brief The OnReceiveEvent callback.
@@ -66,7 +66,7 @@ public:
      */
     void OnReceiveEvent(const EventFwk::CommonEventData &data) override;
 private:
-    ChargerListener &listener_;
+    std::weak_ptr<ChargerListener> listener_;
 };
 } // namespace WorkScheduler
 } // namespace OHOS

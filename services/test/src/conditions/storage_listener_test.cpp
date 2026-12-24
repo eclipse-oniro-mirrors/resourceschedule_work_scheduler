@@ -80,7 +80,7 @@ void StorageListenerTest::SetUpTestCase()
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_DEVICE_STORAGE_LOW);
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_DEVICE_STORAGE_OK);
     EventFwk::CommonEventSubscribeInfo info(skill);
-    subscriber_ = std::make_shared<StorageEventSubscriber>(info, *testListener_);
+    subscriber_ = std::make_shared<StorageEventSubscriber>(info, testListener_);
 }
 
 static EventFwk::CommonEventData BuildStorageEvent(const std::string &action)

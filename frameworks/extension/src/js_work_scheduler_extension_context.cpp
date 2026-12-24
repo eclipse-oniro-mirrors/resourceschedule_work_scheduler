@@ -64,24 +64,25 @@ public:
             ThrowInvalidParamError(env, "Parse param want failed, must be a Want.");
             return CreateJsUndefined(env);
         }
-        WS_HILOGI("OnStartExtensionAbility %{public}s", want.ToString().c_str());
+        WS_HILOGI("OnStartExtensionAbility %{private}s", want.ToString().c_str());
         napi_value lastParam = (info.argc <= ARGC_ONE) ? nullptr : info.argv[ARGC_ONE];
         napi_value result = nullptr;
         std::unique_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, lastParam, &result);
         auto asyncTask = [weak = context_, want, env, task = napiAsyncTask.get()]() {
+            std::unique_ptr<NapiAsyncTask> taskGuard(task);
             auto context = weak.lock();
             if (!context) {
                 WS_HILOGE("context released");
-                task->Reject(env, CreateJsError(env, AbilityErrorCode::ERROR_CODE_INVALID_CONTEXT));
+                taskGuard->Reject(env, CreateJsError(env, AbilityErrorCode::ERROR_CODE_INVALID_CONTEXT));
                 return;
             }
             auto innerErrorCode = context->StartServiceExtensionAbility(want);
             if (innerErrorCode == 0) {
                 WS_HILOGI("OnStartExtensionAbility OK");
-                task->Resolve(env, CreateJsUndefined(env));
+                taskGuard->Resolve(env, CreateJsUndefined(env));
             } else {
                 WS_HILOGE("failed");
-                task->Reject(env, CreateJsErrorByNativeErr(env, innerErrorCode));
+                taskGuard->Reject(env, CreateJsErrorByNativeErr(env, innerErrorCode));
             }
         };
         if (napi_status::napi_ok != napi_send_event(env, asyncTask, napi_eprio_immediate, "OnStartExtensionAbility")) {
@@ -111,17 +112,18 @@ public:
         napi_value result = nullptr;
         std::unique_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, lastParam, &result);
         auto asyncTask = [weak = context_, want, env, task = napiAsyncTask.get()]() {
+            std::unique_ptr<NapiAsyncTask> taskGuard(task);
             auto context = weak.lock();
             if (!context) {
                 WS_HILOGE("context released");
-                task->Reject(env, CreateJsError(env, AbilityErrorCode::ERROR_CODE_INVALID_CONTEXT));
+                taskGuard->Reject(env, CreateJsError(env, AbilityErrorCode::ERROR_CODE_INVALID_CONTEXT));
                 return;
             }
             auto innerErrorCode = context->StopServiceExtensionAbility(want);
             if (innerErrorCode == 0) {
-                task->Resolve(env, CreateJsUndefined(env));
+                taskGuard->Resolve(env, CreateJsUndefined(env));
             } else {
-                task->Reject(env, CreateJsErrorByNativeErr(env, innerErrorCode));
+                taskGuard->Reject(env, CreateJsErrorByNativeErr(env, innerErrorCode));
             }
         };
         if (napi_status::napi_ok != napi_send_event(env, asyncTask, napi_eprio_immediate, "OnStopExtensionAbility")) {
@@ -145,12 +147,13 @@ napi_value CreateJsWorkSchedulerExtensionContext(napi_env env,
 
     std::unique_ptr<JsWorkSchedulerExtensionContext> jsContext =
         std::make_unique<JsWorkSchedulerExtensionContext>(context);
-    napi_status status = napi_wrap(env, objValue, jsContext.release(), JsWorkSchedulerExtensionContext::Finalizer,
+    napi_status status = napi_wrap(env, objValue, jsContext.get(), JsWorkSchedulerExtensionContext::Finalizer,
         nullptr, nullptr);
     if (status != napi_ok) {
         WS_HILOGE("JsWorkSchedulerExtensionContext failed to wrap the object");
         return nullptr;
     }
+    jsContext.release();
     const char *moduleName = "JsWorkSchedulerExtensionContext";
     BindNativeFunction(env, objValue, "startServiceExtensionAbility", moduleName,
         JsWorkSchedulerExtensionContext::StartServiceExtensionAbility);

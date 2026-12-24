@@ -702,6 +702,11 @@ WEAK_FUNC bool WorkSchedulerService::GetUidByBundleName(const string &bundleName
         return false;
     }
     sptr<IBundleMgr> bundleMgr =  iface_cast<IBundleMgr>(remoteObject);
+    if (bundleMgr == nullptr) {
+        WS_HILOGE("iface_cast IBundleMgr failed.");
+        WorkSchedUtil::HiSysEventException(EventErrorCode::WORK_CHECK, "iface_cast IBundleMgr failed");
+        return false;
+    }
     BundleInfo bundleInfo;
     int32_t currentAccountId = WorkSchedUtils::GetCurrentAccountId();
     if (bundleMgr->GetBundleInfo(bundleName, BundleFlag::GET_BUNDLE_WITH_ABILITIES,
@@ -730,6 +735,10 @@ bool WorkSchedulerService::GetAppIndexAndBundleNameByUid(int32_t uid, int32_t &a
         return false;
     }
     sptr<IBundleMgr> bundleMgr =  iface_cast<IBundleMgr>(remoteObject);
+    if (bundleMgr == nullptr) {
+        WS_HILOGE("iface_cast IBundleMgr failed.");
+        return false;
+    }
     ErrCode ret = bundleMgr->GetNameAndIndexForUid(uid, bundleName, appIndex);
     if (ret == ERR_OK) {
         WS_HILOGD("appIndex = %{public}d", appIndex);
@@ -1299,6 +1308,11 @@ bool WorkSchedulerService::IsDebugApp(const std::string &bundleName)
         return false;
     }
     sptr<IBundleMgr> bundleMgr =  iface_cast<IBundleMgr>(remoteObject);
+    if (bundleMgr == nullptr) {
+        WS_HILOGE("iface_cast IBundleMgr failed.");
+        WorkSchedUtil::HiSysEventException(EventErrorCode::WORK_CHECK, "iface_cast IBundleMgr failed");
+        return false;
+    }
     BundleInfo bundleInfo;
     int32_t currentAccountId = WorkSchedUtils::GetCurrentAccountId();
     if (bundleMgr->GetBundleInfo(bundleName, BundleFlag::GET_BUNDLE_WITH_ABILITIES,
@@ -1398,6 +1412,23 @@ std::string WorkSchedulerService::DumpExemptionBundles()
     return bundles;
 }
 
+void WorkSchedulerService::DumpSetNapState(const std::string &value, std::string &result)
+{
+#ifdef DEVICE_STANDBY_ENABLE
+    sptr<WorkStandbyStateChangeCallback> standbyObserver;
+    {
+        std::lock_guard<ffrt::mutex> lock(observerMutex_);
+        standbyObserver = standbyStateObserver_;
+    }
+
+    if (standbyObserver == nullptr) {
+        result.append("standby state observer is nullptr.");
+        return;
+    }
+    standbyObserver->OnDeviceIdleMode(std::atoi(value.c_str()), 0);
+#endif
+}
+
 void WorkSchedulerService::DumpParamSet(std::string &key, std::string &value, std::string &result)
 {
     if (workPolicyManager_ == nullptr || workQueueManager_ == nullptr) {
@@ -1425,11 +1456,7 @@ void WorkSchedulerService::DumpParamSet(std::string &key, std::string &value, st
         result.append("Set cpu success.");
     } else if (key == "-nap") {
 #ifdef DEVICE_STANDBY_ENABLE
-        if (standbyStateObserver_ == nullptr) {
-            result.append("standby state observer is nullptr.");
-            return;
-        }
-        standbyStateObserver_->OnDeviceIdleMode(std::atoi(value.c_str()), 0);
+        DumpSetNapState(value, result);
 #endif
     } else if (key == "-count") {
         workPolicyManager_->SetMaxRunningCountByDump(std::atoi(value.c_str()));
@@ -1773,7 +1800,7 @@ int32_t WorkSchedulerService::SetWorkSchedulerConfig(const std::string &configDa
     if (!CheckProcessName() || !CheckCallingToken()) {
         return E_INVALID_PROCESS_NAME;
     }
-    WS_HILOGD("Set work scheduler configData: %{public}s, sourceType: %{public}d", configData.c_str(), sourceType);
+    WS_HILOGD("Set work scheduler configData: %{private}s, sourceType: %{public}d", configData.c_str(), sourceType);
     DelayedSingleton<WorkSchedulerConfig>::GetInstance()->InitActiveGroupWhitelist(configData);
     return ERR_OK;
 }
@@ -2736,7 +2763,7 @@ std::string WorkSchedulerService::ParseFrequencyMapToJsonStr()
 void WorkSchedulerService::RefreshPersistedInfos()
 {
     std::string result = ParseFrequencyMapToJsonStr();
-    WS_HILOGD("ParseFrequencyMapToJsonStr result: %{public}s", result.c_str());
+    WS_HILOGD("ParseFrequencyMapToJsonStr result: %{private}s", result.c_str());
     if (!CreateNodePersistedInfoFile()) {
         WS_HILOGE("Create node resources failed");
         return;

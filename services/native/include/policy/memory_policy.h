@@ -34,7 +34,7 @@ public:
     int32_t GetPolicyMaxRunning(WorkSchedSystemPolicy& systemPolicy) override;
 private:
     int32_t GetMemAvailable();
-    std::shared_ptr<WorkPolicyManager> workPolicyManager_;
+    std::weak_ptr<WorkPolicyManager> workPolicyManager_;
 };
 } // namespace WorkScheduler
 } // namespace OHOS

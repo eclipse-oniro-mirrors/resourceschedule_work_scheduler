@@ -24,7 +24,7 @@
 
 namespace OHOS {
 namespace WorkScheduler {
-class NetworkListener : public IConditionListener {
+class NetworkListener : public IConditionListener, public std::enable_shared_from_this<NetworkListener> {
 public:
     explicit NetworkListener(std::shared_ptr<WorkQueueManager> workQueueManager,
         std::shared_ptr<WorkSchedulerService> service);
@@ -59,7 +59,8 @@ private:
 class NetworkEventSubscriber : public EventFwk::CommonEventSubscriber,
                                public std::enable_shared_from_this<NetworkEventSubscriber> {
 public:
-    NetworkEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo, NetworkListener &listener);
+    NetworkEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
+        std::weak_ptr<NetworkListener> listener);
     ~NetworkEventSubscriber() override = default;
     /**
      * @brief The OnReceiveEvent callback.
@@ -74,7 +75,7 @@ public:
 private:
     void HandleNetworkEvent(int32_t code, int32_t netType);
 private:
-    NetworkListener &listener_;
+    std::weak_ptr<NetworkListener> listener_;
 };
 } // namespace WorkScheduler
 } // namespace OHOS
