@@ -16,11 +16,13 @@
 #include "work_sched_constants.h"
 #include "work_sched_utils.h"
 #include "work_sched_hilog.h"
+#include "ffrt.h"
 
 namespace OHOS {
 namespace WorkScheduler {
 const int32_t INVALID_TIME_VALUE = 0;
 const uint32_t MAX_SIZE = 1024;
+static ffrt::mutex g_timerCondMutex;
 
 BaseWorkInfo::BaseWorkInfo()
 {
@@ -151,6 +153,7 @@ void BaseWorkInfo::RequestBaseTimeAndCycle(time_t baseTime, int32_t cycle)
 {
     auto it = conditionMap_.find(WorkCondition::Type::TIMER);
     if (it != conditionMap_.end()) {
+        std::lock_guard<ffrt::mutex> lock(g_timerCondMutex);
         it->second->timeVal = baseTime;
         it->second->intVal = cycle;
     }
@@ -160,6 +163,7 @@ void BaseWorkInfo::RequestBaseTime(time_t baseTime)
 {
     auto it = conditionMap_.find(WorkCondition::Type::TIMER);
     if (it != conditionMap_.end()) {
+        std::lock_guard<ffrt::mutex> lock(g_timerCondMutex);
         it->second->timeVal = baseTime;
     }
 }
@@ -333,7 +337,9 @@ bool BaseWorkInfo::MarshallCondition(Parcel &parcel, WorkCondition::Type type,
                 return false;
             }
             if (!condition->boolVal) {
-                return parcel.WriteInt32(condition->intVal);
+                std::lock_guard<ffrt::mutex> lock(g_timerCondMutex);
+                int32_t cycle = condition->intVal;
+                return parcel.WriteInt32(cycle);
             }
             return true;
         }
@@ -468,9 +474,17 @@ void BaseWorkInfo::ConditionToJson(nlohmann::json &conditions, WorkCondition::Ty
         case WorkCondition::Type::TIMER: {
             conditions["timer"] = condition->uintVal;
             conditions["repeat"] = condition->boolVal;
-            conditions["baseTime"] = condition->timeVal;
-            if (!condition->boolVal) {
-                conditions["cycle"] = condition->intVal;
+            time_t baseTime = 0;
+            int32_t cycle = INVALID_TIME_VALUE;
+            bool isRepeat = condition->boolVal;
+            {
+                std::lock_guard<ffrt::mutex> lock(g_timerCondMutex);
+                baseTime = condition->timeVal;
+                cycle = condition->intVal;
+            }
+            conditions["baseTime"] = baseTime;
+            if (!isRepeat) {
+                conditions["cycle"] = cycle;
             }
             break;
         }

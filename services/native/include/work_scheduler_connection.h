@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -16,6 +16,7 @@
 #ifndef FOUNDATION_EVENT_CESFWK_SERVICES_INCLUDE_STATIC_SUBSCRIBER_CONNECTION_H
 #define FOUNDATION_EVENT_CESFWK_SERVICES_INCLUDE_STATIC_SUBSCRIBER_CONNECTION_H
 
+#include "ffrt.h"
 #include "ability_connect_callback_stub.h"
 #include "work_info.h"
 #include "work_scheduler_proxy.h"
@@ -51,6 +52,7 @@ private:
     sptr<WorkSchedulerProxy> proxy_ = nullptr;
     std::shared_ptr<WorkInfo> workInfo_;
     std::atomic<bool> isConnected_ {false};
+    ffrt::mutex proxyMutex_;
 };
 } // namespace WorkScheduler
 } // namespace OHOS

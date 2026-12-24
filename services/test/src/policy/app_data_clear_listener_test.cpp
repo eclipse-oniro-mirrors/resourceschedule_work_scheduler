@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -83,7 +83,7 @@ void AppDataClearListenerTest::SetUpTestCase()
     skill.AddEvent(CommonEventSupport::COMMON_EVENT_USER_SWITCHED);
     skill.AddEvent(CommonEventSupport::COMMON_EVENT_USER_STARTED);
     CommonEventSubscribeInfo info(skill);
-    subscriber_ = std::make_shared<AppDataClearSubscriber>(info, *testListener_);
+    subscriber_ = std::make_shared<AppDataClearSubscriber>(info, testListener_);
 }
 
 static CommonEventData BuildEvent(const std::string &action, const std::string &bundle, int32_t uid)

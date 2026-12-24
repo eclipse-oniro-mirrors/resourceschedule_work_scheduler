@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -22,6 +22,7 @@
 #include "work_sched_utils.h"
 #include "work_scheduler_service.h"
 #include "work_policy_manager.h"
+#include "errors.h"
 
 namespace OHOS {
 namespace WorkScheduler {
@@ -32,20 +33,33 @@ WorkSchedulerConnection::WorkSchedulerConnection(std::shared_ptr<WorkInfo> workI
 
 void WorkSchedulerConnection::StopWork()
 {
-    if (proxy_ == nullptr) {
+    sptr<WorkSchedulerProxy> proxy = nullptr;
+    {
+        std::lock_guard<ffrt::mutex> lock(proxyMutex_);
+        proxy = proxy_;
+    }
+    if (proxy == nullptr) {
         WS_HILOGE("proxy is null");
         return;
     }
-    proxy_->OnWorkStop(*workInfo_);
+    proxy->OnWorkStop(*workInfo_);
 }
 
 void WorkSchedulerConnection::OnAbilityConnectDone(
     const AppExecFwk::ElementName &element, const sptr<IRemoteObject> &remoteObject, int32_t resultCode)
 {
-    proxy_ = (new (std::nothrow) WorkSchedulerProxy(remoteObject));
-    if (proxy_ == nullptr) {
+    if (resultCode != ERR_OK || remoteObject == nullptr) {
+        WS_HILOGE("remoteObject is null or resultCode is not 0, resultCode: %{public}d", resultCode);
+        return;
+    }
+    sptr<WorkSchedulerProxy> proxy = (new (std::nothrow) WorkSchedulerProxy(remoteObject));
+    if (proxy == nullptr) {
         WS_HILOGE("proxy is null");
         return;
+    }
+    {
+        std::lock_guard<ffrt::mutex> lock(proxyMutex_);
+        proxy_ = proxy;
     }
     sleep(1);
     auto service = DelayedSingleton<WorkSchedulerService>::GetInstance();
@@ -61,7 +75,7 @@ void WorkSchedulerConnection::OnAbilityConnectDone(
         service->StopWorkInner(workStatus, workInfo_->GetUid(), false, false);
         return;
     }
-    proxy_->OnWorkStart(*workInfo_);
+    proxy->OnWorkStart(*workInfo_);
     WS_HILOGI("On ability connectDone, workId = %{public}d.", workInfo_->GetWorkId());
     isConnected_.store(true);
     // 调试命令拉起的其他任务重置debugTask_

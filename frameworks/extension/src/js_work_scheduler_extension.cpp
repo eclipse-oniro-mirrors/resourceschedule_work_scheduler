@@ -464,7 +464,13 @@ void JsWorkSchedulerExtension::GetSrcPath(std::string &srcPath)
     if (!Extension::abilityInfo_->srcEntrance.empty()) {
         srcPath.append(Extension::abilityInfo_->moduleName + "/");
         srcPath.append(Extension::abilityInfo_->srcEntrance);
-        srcPath.erase(srcPath.rfind('.'));
+        auto pos = srcPath.rfind('.');
+        if (pos == std::string::npos) {
+            WS_HILOGE("srcPath has no '.': %{private}s", srcPath.c_str());
+            srcPath.clear();
+            return;
+        }
+        srcPath.erase(pos);
         srcPath.append(".abc");
     }
 }

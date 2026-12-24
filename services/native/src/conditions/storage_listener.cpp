@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -23,26 +23,33 @@
 namespace OHOS {
 namespace WorkScheduler {
 StorageEventSubscriber::StorageEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
-    StorageListener &listener) : EventFwk::CommonEventSubscriber(subscribeInfo), listener_(listener) {}
+    const std::shared_ptr<StorageListener> &listener)
+    : EventFwk::CommonEventSubscriber(subscribeInfo), listener_(listener) {}
 
 void StorageEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &data)
 {
+    auto listener = listener_.lock();
+    if (listener == nullptr) {
+        WS_HILOGE("listener is nullptr");
+        return;
+    }
     const std::string action = data.GetWant().GetAction();
     WS_HILOGD("OnReceiveEvent get action: %{public}s", action.c_str());
     if (action == EventFwk::CommonEventSupport::COMMON_EVENT_DEVICE_STORAGE_LOW) {
         WS_HILOGI("Condition changed: STORAGE_LOW");
-        listener_.OnConditionChanged(WorkCondition::Type::STORAGE,
+        listener->OnConditionChanged(WorkCondition::Type::STORAGE,
             std::make_shared<DetectorValue>(WorkCondition::STORAGE_LEVEL_LOW, 0, 0, std::string()));
     } else if (action == EventFwk::CommonEventSupport::COMMON_EVENT_DEVICE_STORAGE_OK) {
         WS_HILOGI("Condition changed: STORAGE_OK");
-        listener_.OnConditionChanged(WorkCondition::Type::STORAGE,
+        listener->OnConditionChanged(WorkCondition::Type::STORAGE,
             std::make_shared<DetectorValue>(WorkCondition::STORAGE_LEVEL_OKAY, 0, 0, std::string()));
     } else {
         WS_HILOGE("OnReceiveEvent action is invalid");
     }
 }
 
-std::shared_ptr<EventFwk::CommonEventSubscriber> CreateStorageEventSubscriber(StorageListener &listener)
+std::shared_ptr<EventFwk::CommonEventSubscriber> CreateStorageEventSubscriber(
+    const std::shared_ptr<StorageListener> &listener)
 {
     EventFwk::MatchingSkills skill = EventFwk::MatchingSkills();
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_DEVICE_STORAGE_LOW);
@@ -68,7 +75,7 @@ bool StorageListener::Start()
         return true;
     }
     WS_HILOGI("Storage listener start");
-    this->commonEventSubscriber = CreateStorageEventSubscriber(*this);
+    this->commonEventSubscriber = CreateStorageEventSubscriber(shared_from_this());
     return EventFwk::CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);
 }
 
