@@ -39,7 +39,7 @@ public:
 private:
     std::weak_ptr<StorageListener> listener_;
 };
-class StorageListener : public IConditionListener, 
+class StorageListener : public IConditionListener,
                         public std::enable_shared_from_this<StorageListener> {
 public:
     explicit StorageListener(std::shared_ptr<WorkQueueManager> workQueueManager);
