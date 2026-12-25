@@ -46,6 +46,18 @@ void FlushDbQueue()
     future.wait();
 }
 
+void FlushBizQueue()
+{
+    auto& mgr = BackgroundLoaderMgr::GetInstance();
+    if (mgr.bizQueue_ == nullptr) {
+        return;
+    }
+    std::promise<void> promise;
+    auto future = promise.get_future();
+    mgr.bizQueue_->submit([&promise]() { promise.set_value(); });
+    future.wait();
+}
+
 TaskInfo MakeTask(int32_t uid, const std::string& bundle, const std::string& ability,
     int32_t appIndex, int32_t taskId)
 {
@@ -91,6 +103,19 @@ public:
     void TearDown() override
     {
         auto& mgr = BackgroundLoaderMgr::GetInstance();
+        FlushBizQueue();
+        for (auto& handleEntry : mgr.timeoutTaskMap_) {
+            if (mgr.bizQueue_ != nullptr) {
+                mgr.bizQueue_->cancel(handleEntry.second);
+            }
+        }
+        mgr.timeoutTaskMap_.clear();
+        for (auto& handleEntry : mgr.delayFinishTaskMap_) {
+            if (mgr.bizQueue_ != nullptr) {
+                mgr.bizQueue_->cancel(handleEntry.second);
+            }
+        }
+        mgr.delayFinishTaskMap_.clear();
         FlushDbQueue();
         mgr.database_.ExecuteSql("DELETE FROM BackgroundLoaderTask;");
         mgr.database_.ExecuteSql("DELETE FROM BlockList;");
@@ -102,18 +127,7 @@ public:
             std::lock_guard<ffrt::mutex> lock(mgr.blockListLock_);
             mgr.blockLists_.clear();
         }
-        {
-            std::lock_guard<ffrt::mutex> lock(mgr.abilityMapLock_);
-            mgr.abilityMap_.clear();
-        }
-        {
-            std::lock_guard<ffrt::mutex> lock(mgr.timeoutTaskLock_);
-            mgr.timeoutTaskMap_.clear();
-        }
-        {
-            std::lock_guard<ffrt::mutex> lock(mgr.delayFinishLock_);
-            mgr.delayFinishTaskMap_.clear();
-        }
+        mgr.abilityMap_.clear();
         mgr.isReady_.store(false);
         mgr.retryCount_.store(0);
     };
@@ -140,7 +154,7 @@ HWTEST_F(BackgroundLoaderMgrTest, Init_001, TestSize.Level1)
 {
     auto& mgr = BackgroundLoaderMgr::GetInstance();
     EXPECT_TRUE(mgr.isReady_.load());
-    EXPECT_NE(mgr.ffrtQueue_, nullptr);
+    EXPECT_NE(mgr.bizQueue_, nullptr);
     EXPECT_NE(mgr.dbQueue_, nullptr);
     EXPECT_EQ(mgr.maxTimeoutCount_, BACKGROUND_LOADER_TIMEOUT_COUNT);
     EXPECT_EQ(mgr.backgroundLoaderTimeoutUs_, BACKGROUND_LOADER_TIMEOUT_US);
@@ -533,7 +547,7 @@ HWTEST_F(BackgroundLoaderMgrTest, RemoveTaskLocked_003, TestSize.Level1)
 
 /**
  * @tc.name: RemoveTaskLocked_004
- * @tc.desc: Test RemoveTaskLocked returns E_BACKGROUND_LOADER_PROHIBITED for an IN_BLOCK_LIST task.
+ * @tc.desc: Test RemoveTaskLocked returns E_BUNDLE_IN_BLOCK_LIST for an IN_BLOCK_LIST task.
  * @tc.type: FUNC
  */
 HWTEST_F(BackgroundLoaderMgrTest, RemoveTaskLocked_004, TestSize.Level1)
@@ -544,7 +558,7 @@ HWTEST_F(BackgroundLoaderMgrTest, RemoveTaskLocked_004, TestSize.Level1)
     InsertTask(1001, info);
     BackgroundLoaderTaskInfo taskInfo(1, "TestAbility");
     TaskInfo copy;
-    EXPECT_EQ(mgr.RemoveTaskLocked(taskInfo, 1001, copy), E_BACKGROUND_LOADER_PROHIBITED);
+    EXPECT_EQ(mgr.RemoveTaskLocked(taskInfo, 1001, copy), E_BUNDLE_IN_BLOCK_LIST);
 }
 
 /**
@@ -593,7 +607,7 @@ HWTEST_F(BackgroundLoaderMgrTest, FinishTaskLocked_002, TestSize.Level1)
 
 /**
  * @tc.name: FinishTaskLocked_003
- * @tc.desc: Test FinishTaskLocked returns E_BACKGROUND_LOADER_FAILED when not RUNNING.
+ * @tc.desc: Test FinishTaskLocked returns E_TASK_STATUS_NOT_RUNNING when not RUNNING.
  * @tc.type: FUNC
  */
 HWTEST_F(BackgroundLoaderMgrTest, FinishTaskLocked_003, TestSize.Level1)
@@ -602,7 +616,7 @@ HWTEST_F(BackgroundLoaderMgrTest, FinishTaskLocked_003, TestSize.Level1)
     InsertTask(1001, MakeTask(1001, "com.test.bundle", "TestAbility", 0, 1));
     BackgroundLoaderTaskInfo taskInfo(1, "TestAbility");
     TaskInfo copy;
-    EXPECT_EQ(mgr.FinishTaskLocked(taskInfo, 1001, copy), E_BACKGROUND_LOADER_FAILED);
+    EXPECT_EQ(mgr.FinishTaskLocked(taskInfo, 1001, copy), E_TASK_STATUS_NOT_RUNNING);
 }
 
 /**
@@ -638,7 +652,7 @@ HWTEST_F(BackgroundLoaderMgrTest, GetTaskInfoLocked_001, TestSize.Level1)
 
 /**
  * @tc.name: GetTaskInfoLocked_002
- * @tc.desc: Test GetTaskInfoLocked returns E_BACKGROUND_LOADER_PROHIBITED for an IN_BLOCK_LIST task.
+ * @tc.desc: Test GetTaskInfoLocked returns E_BUNDLE_IN_BLOCK_LIST for an IN_BLOCK_LIST task.
  * @tc.type: FUNC
  */
 HWTEST_F(BackgroundLoaderMgrTest, GetTaskInfoLocked_002, TestSize.Level1)
@@ -649,7 +663,7 @@ HWTEST_F(BackgroundLoaderMgrTest, GetTaskInfoLocked_002, TestSize.Level1)
     InsertTask(1001, info);
     BackgroundLoaderTaskInfo taskInfo;
     std::string bundleName;
-    EXPECT_EQ(mgr.GetTaskInfoLocked(1001, 5, taskInfo, bundleName), E_BACKGROUND_LOADER_PROHIBITED);
+    EXPECT_EQ(mgr.GetTaskInfoLocked(1001, 5, taskInfo, bundleName), E_BUNDLE_IN_BLOCK_LIST);
 }
 
 /**
@@ -1258,6 +1272,64 @@ HWTEST_F(BackgroundLoaderMgrTest, PostCancelTimeoutTask_001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: PostTimeoutTask_ThenFinish_001
+ * @tc.desc: Test FinishTaskWithCheck cancels a pending PostTimeoutTask and transitions RUNNING -> FINISHED.
+ *           两者均投递到串行 bizQueue_，Finish 的 Inner 内调用 CancelTimeoutTask，确保挂起超时不被误触发。
+ * @tc.type: FUNC
+ */
+HWTEST_F(BackgroundLoaderMgrTest, PostTimeoutTask_ThenFinish_001, TestSize.Level1)
+{
+    auto& mgr = BackgroundLoaderMgr::GetInstance();
+    int32_t uid = GetCallingUid();
+    TaskInfo info = MakeTask(uid, "com.test.bundle", "TestAbility", 0, 5);
+    info.status_ = TaskStatus::RUNNING;
+    InsertTask(uid, info);
+
+    mgr.PostTimeoutTask(uid);
+    EXPECT_EQ(mgr.timeoutTaskMap_.count(uid), 1);
+
+    BackgroundLoaderTaskInfo taskInfo(5, "TestAbility");
+    EXPECT_EQ(mgr.FinishTaskWithCheck(taskInfo), ERR_OK);
+    FlushBizQueue();
+    EXPECT_EQ(mgr.taskMap_.at(uid).status_, TaskStatus::FINISHED);
+    EXPECT_EQ(mgr.timeoutTaskMap_.count(uid), 0);
+    EXPECT_FALSE(mgr.IsInBlockListLocked("com.test.bundle"));
+}
+
+/**
+ * @tc.name: PostTimeoutTask_UnregisterRejectedThenFinish_001
+ * @tc.desc: Test UnregisterTaskWithCheck is rejected (E_TASK_IS_RUNNING) on a RUNNING task with a pending
+ *           timeout; the timeout stays pending. Finish then cancels the timeout, and the subsequent
+ *           Unregister succeeds, verifying the lifecycle ordering on bizQueue_.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BackgroundLoaderMgrTest, PostTimeoutTask_UnregisterRejectedThenFinish_001, TestSize.Level1)
+{
+    auto& mgr = BackgroundLoaderMgr::GetInstance();
+    int32_t uid = GetCallingUid();
+    TaskInfo info = MakeTask(uid, "com.test.bundle", "TestAbility", 0, 5);
+    info.status_ = TaskStatus::RUNNING;
+    InsertTask(uid, info);
+
+    mgr.PostTimeoutTask(uid);
+    EXPECT_EQ(mgr.timeoutTaskMap_.count(uid), 1);
+
+    BackgroundLoaderTaskInfo taskInfo(5, "TestAbility");
+    // RUNNING 任务不可解注册，挂起超时不被扰动
+    EXPECT_EQ(mgr.UnregisterTaskWithCheck(taskInfo), E_TASK_IS_RUNNING);
+    EXPECT_EQ(mgr.timeoutTaskMap_.count(uid), 1);
+    // Finish 取消挂起超时并转为 FINISHED
+    EXPECT_EQ(mgr.FinishTaskWithCheck(taskInfo), ERR_OK);
+    FlushBizQueue();
+    EXPECT_EQ(mgr.taskMap_.at(uid).status_, TaskStatus::FINISHED);
+    EXPECT_EQ(mgr.timeoutTaskMap_.count(uid), 0);
+    // FINISHED 后解注册成功
+    EXPECT_EQ(mgr.UnregisterTaskWithCheck(taskInfo), ERR_OK);
+    FlushBizQueue();
+    EXPECT_FALSE(mgr.IsTaskExistLocked(uid));
+}
+
+/**
  * @tc.name: SendOnStart_001
  * @tc.desc: Test SendOnStart returns early when the task is not found.
  * @tc.type: FUNC
@@ -1323,7 +1395,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleExistingTask_001, TestSize.Level1)
     mgr.AddToBlockListLocked("com.test.bundle");
     BackgroundLoaderTaskInfo taskInfo(1, "TestAbility");
     TaskInfo copy;
-    EXPECT_EQ(mgr.HandleExistingTask(taskInfo, "com.test.bundle", 1001, copy), E_BACKGROUND_LOADER_PROHIBITED);
+    EXPECT_EQ(mgr.HandleExistingTask(taskInfo, "com.test.bundle", 1001, copy), E_BUNDLE_IN_BLOCK_LIST);
 }
 
 /**
@@ -1392,7 +1464,7 @@ HWTEST_F(BackgroundLoaderMgrTest, RegisterNewTask_001, TestSize.Level1)
     auto& mgr = BackgroundLoaderMgr::GetInstance();
     mgr.AddToBlockListLocked("com.test.bundle");
     BackgroundLoaderTaskInfo taskInfo(1, "TestAbility");
-    EXPECT_EQ(mgr.RegisterNewTask(taskInfo, "com.test.bundle", 0, 1001), E_BACKGROUND_LOADER_PROHIBITED);
+    EXPECT_EQ(mgr.RegisterNewTask(taskInfo, "com.test.bundle", 0, 1001, 0), E_BUNDLE_IN_BLOCK_LIST);
 }
 
 /**
@@ -1437,6 +1509,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleBackgroundLoaderTask_NotReady_001, TestS
     InsertTask(1001, MakeTask(1001, "com.test.bundle", "TestAbility", 0, 1));
     mgr.isReady_.store(false);
     mgr.HandleBackgroundLoaderTask(nlohmann::json{});
+    FlushBizQueue();
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::NOT_STARTED);
 }
 
@@ -1450,6 +1523,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleBackgroundLoaderTask_InvalidPayload_001,
     auto& mgr = BackgroundLoaderMgr::GetInstance();
     InsertTask(1001, MakeTask(1001, "com.test.bundle", "TestAbility", 0, 1));
     mgr.HandleBackgroundLoaderTask(nlohmann::json{});
+    FlushBizQueue();
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::NOT_STARTED);
 }
 
@@ -1468,6 +1542,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleBackgroundLoaderTask_BlockList_001, Test
     payload["abilityName"] = "TestAbility";
     payload["appIndex"] = 0;
     mgr.HandleBackgroundLoaderTask(payload);
+    FlushBizQueue();
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::NOT_STARTED);
     EXPECT_TRUE(mgr.IsInBlockListLocked("com.test.bundle"));
 }
@@ -1486,6 +1561,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleBackgroundLoaderTask_NoTask_001, TestSiz
     payload["abilityName"] = "TestAbility";
     payload["appIndex"] = 0;
     mgr.HandleBackgroundLoaderTask(payload);
+    FlushBizQueue();
     EXPECT_TRUE(mgr.IsTaskExistLocked(1001));
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::NOT_STARTED);
 }
@@ -1509,6 +1585,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleBackgroundLoaderTask_UserIdMismatch_001,
     payload["appIndex"] = 0;
     payload["userId"] = 999;
     mgr.HandleBackgroundLoaderTask(payload);
+    FlushBizQueue();
 
     EXPECT_TRUE(mgr.IsTaskExistLocked(uid));
     EXPECT_EQ(mgr.taskMap_.at(uid).status_, TaskStatus::NOT_STARTED);
@@ -1528,9 +1605,11 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleAppStateChangeEvent_001, TestSize.Level1
     payload["uid"] = 1001;
     payload["bundleName"] = "com.test.bundle";
     mgr.HandleAppStateChangeEvent(static_cast<int64_t>(ResType::ProcessStatus::PROCESS_BACKGROUND), payload);
+    FlushBizQueue();
     EXPECT_TRUE(mgr.taskMap_.at(1001).isBg_);
 
     mgr.HandleAppStateChangeEvent(static_cast<int64_t>(ResType::ProcessStatus::PROCESS_FOREGROUND), payload);
+    FlushBizQueue();
     EXPECT_FALSE(mgr.taskMap_.at(1001).isBg_);
 }
 
@@ -1544,7 +1623,9 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleAppStateChangeEvent_002, TestSize.Level1
     auto& mgr = BackgroundLoaderMgr::GetInstance();
     InsertTask(1001, MakeTask(1001, "com.test.bundle", "TestAbility", 0, 1));
     mgr.HandleAppStateChangeEvent(999, nlohmann::json{});
+    FlushBizQueue();
     mgr.HandleAppStateChangeEvent(static_cast<int64_t>(ResType::ProcessStatus::PROCESS_BACKGROUND), nlohmann::json{});
+    FlushBizQueue();
     EXPECT_FALSE(mgr.taskMap_.at(1001).isBg_);
 }
 
@@ -1560,10 +1641,13 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleAppInstallUninstall_001, TestSize.Level1
 
     mgr.isReady_.store(false);
     mgr.HandleAppInstallUninstall(static_cast<int64_t>(ResType::AppInstallStatus::APP_UNINSTALL), nlohmann::json{});
+    FlushBizQueue();
 
     mgr.isReady_.store(true);
     mgr.HandleAppInstallUninstall(static_cast<int64_t>(ResType::AppInstallStatus::APP_INSTALL_END), nlohmann::json{});
+    FlushBizQueue();
     mgr.HandleAppInstallUninstall(static_cast<int64_t>(ResType::AppInstallStatus::APP_UNINSTALL), nlohmann::json{});
+    FlushBizQueue();
 
     EXPECT_TRUE(mgr.IsTaskExistLocked(1001));
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::NOT_STARTED);
@@ -1587,6 +1671,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleAppInstallUninstall_Clear_001, TestSize.
     payload["appIndex"] = 0;
     payload["uid"] = 1001;
     mgr.HandleAppInstallUninstall(static_cast<int64_t>(ResType::AppInstallStatus::APP_UNINSTALL), payload);
+    FlushBizQueue();
 
     EXPECT_FALSE(mgr.IsInBlockListLocked("com.test.bundle"));
     EXPECT_FALSE(mgr.IsTaskExistLocked(1001));
@@ -1609,6 +1694,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleTransientTaskEvent_001, TestSize.Level1)
     payload["uid"] = 1001;
     payload["bundleName"] = "com.test.bundle";
     mgr.HandleTransientTaskEvent(static_cast<int64_t>(ResType::TransientTaskStatus::TRANSIENT_TASK_END), payload);
+    FlushBizQueue();
     EXPECT_FALSE(mgr.taskMap_.at(1001).hasShortTask_);
 }
 
@@ -1629,6 +1715,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleTransientTaskEvent_002, TestSize.Level1)
     payload["uid"] = 1001;
     payload["bundleName"] = "com.test.bundle";
     mgr.HandleTransientTaskEvent(static_cast<int64_t>(ResType::TransientTaskStatus::TRANSIENT_TASK_START), payload);
+    FlushBizQueue();
     EXPECT_TRUE(mgr.taskMap_.at(1001).hasShortTask_);
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::NOT_STARTED);
 }
@@ -1649,6 +1736,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleContinuousTaskEvent_001, TestSize.Level1
     payload["uid"] = 1001;
     payload["bundleName"] = "com.test.bundle";
     mgr.HandleContinuousTaskEvent(static_cast<int64_t>(ResType::ContinuousTaskStatus::CONTINUOUS_TASK_END), payload);
+    FlushBizQueue();
     EXPECT_FALSE(mgr.taskMap_.at(1001).hasLongTask_);
 }
 
@@ -1668,6 +1756,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleAppAudioRenderStateChangeEvent_001, Test
     payload["uid"] = 1001;
     mgr.HandleAppAudioRenderStateChangeEvent(
         static_cast<int64_t>(ResType::AudioStatus::RENDERER_STOPPED), payload);
+    FlushBizQueue();
     EXPECT_FALSE(mgr.taskMap_.at(1001).hasAudioStream_);
 }
 
@@ -1688,6 +1777,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleAppAudioRenderStateChangeEvent_002, Test
     payload["uid"] = 1001;
     mgr.HandleAppAudioRenderStateChangeEvent(
         static_cast<int64_t>(ResType::AudioStatus::RENDERER_RUNNING), payload);
+    FlushBizQueue();
     EXPECT_TRUE(mgr.taskMap_.at(1001).hasAudioStream_);
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::NOT_STARTED);
 }
@@ -1709,6 +1799,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleAppAudioCaptureStateChangeEvent_001, Tes
     payload["uid"] = 1001;
     mgr.HandleAppAudioCaptureStateChangeEvent(
         static_cast<int64_t>(ResType::AudioCaptureState::AUDIO_CAPTURE_BEGIN), payload);
+    FlushBizQueue();
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::NOT_STARTED);
 }
 
@@ -1728,6 +1819,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleAppTorchStateEvent_001, TestSize.Level1)
     nlohmann::json payload;
     payload["uid"] = 1001;
     mgr.HandleAppTorchStateEvent(static_cast<int64_t>(ResType::TorchState::TORCH_ON), payload);
+    FlushBizQueue();
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::NOT_STARTED);
 }
 
@@ -1746,10 +1838,13 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleProcessDiedEvent_001, TestSize.Level1)
 
     mgr.isReady_.store(false);
     mgr.HandleProcessDiedEvent(static_cast<int64_t>(ResType::ProcessStatus::PROCESS_DIED), nlohmann::json{});
+    FlushBizQueue();
 
     mgr.isReady_.store(true);
     mgr.HandleProcessDiedEvent(static_cast<int64_t>(ResType::ProcessStatus::PROCESS_CREATED), nlohmann::json{});
+    FlushBizQueue();
     mgr.HandleProcessDiedEvent(static_cast<int64_t>(ResType::ProcessStatus::PROCESS_DIED), nlohmann::json{});
+    FlushBizQueue();
 
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::RUNNING);
     EXPECT_EQ(mgr.taskMap_.at(1001).pid_, 555);
@@ -1785,6 +1880,7 @@ HWTEST_F(BackgroundLoaderMgrTest, RemoveDelayFinishHandle_001, TestSize.Level1)
     TaskInfo info = MakeTask(1001, "com.test.bundle", "TestAbility", 0, 1);
     mgr.PostDelayFinishEvent(1001, false, info);
     EXPECT_TRUE(mgr.IsDelayFinishPending(1001));
+    mgr.bizQueue_->cancel(mgr.delayFinishTaskMap_.at(1001));
     mgr.RemoveDelayFinishHandle(1001);
     EXPECT_FALSE(mgr.IsDelayFinishPending(1001));
 }
@@ -1801,6 +1897,7 @@ HWTEST_F(BackgroundLoaderMgrTest, ExecuteOnStopFinish_001, TestSize.Level1)
     InsertTask(1001, info);
     mgr.PostDelayFinishEvent(1001, false, info);
     EXPECT_TRUE(mgr.IsDelayFinishPending(1001));
+    mgr.bizQueue_->cancel(mgr.delayFinishTaskMap_.at(1001));
 
     mgr.ExecuteOnStopFinish(1001, false, info);
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::FINISHED);
@@ -1809,7 +1906,7 @@ HWTEST_F(BackgroundLoaderMgrTest, ExecuteOnStopFinish_001, TestSize.Level1)
 
 /**
  * @tc.name: FinishTaskWithCheck_DelayFinish_001
- * @tc.desc: Test FinishTaskWithCheck returns E_BACKGROUND_LOADER_FAILED while the delay finish event is pending.
+ * @tc.desc: Test FinishTaskWithCheck returns E_TASK_IS_FINISHING while the delay finish event is pending.
  * @tc.type: FUNC
  */
 HWTEST_F(BackgroundLoaderMgrTest, FinishTaskWithCheck_DelayFinish_001, TestSize.Level1)
@@ -1822,7 +1919,7 @@ HWTEST_F(BackgroundLoaderMgrTest, FinishTaskWithCheck_DelayFinish_001, TestSize.
     mgr.PostDelayFinishEvent(uid, false, info);
 
     BackgroundLoaderTaskInfo taskInfo(5, "TestAbility");
-    EXPECT_EQ(mgr.FinishTaskWithCheck(taskInfo), E_BACKGROUND_LOADER_FAILED);
+    EXPECT_EQ(mgr.FinishTaskWithCheck(taskInfo), E_TASK_IS_FINISHING);
     mgr.CancelDelayFinishEvent(uid);
 }
 
@@ -1847,6 +1944,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleProcessDiedEvent_DelayFinish_001, TestSi
     payload["pid"] = 500;
     payload["exitReason"] = 1;
     mgr.HandleProcessDiedEvent(static_cast<int64_t>(ResType::ProcessStatus::PROCESS_DIED), payload);
+    FlushBizQueue();
 
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::FINISHED);
 }
@@ -1869,6 +1967,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleProcessDiedEvent_NotRegistered_001, Test
     payload["pid"] = 500;
     payload["exitReason"] = 0;
     mgr.HandleProcessDiedEvent(static_cast<int64_t>(ResType::ProcessStatus::PROCESS_DIED), payload);
+    FlushBizQueue();
 
     EXPECT_FALSE(mgr.IsDelayFinishPending(1001));
     EXPECT_FALSE(mgr.IsTaskExistLocked(1001));
@@ -1893,6 +1992,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleProcessDiedEvent_NotRunning_001, TestSiz
     payload["pid"] = 500;
     payload["exitReason"] = 0;
     mgr.HandleProcessDiedEvent(static_cast<int64_t>(ResType::ProcessStatus::PROCESS_DIED), payload);
+    FlushBizQueue();
 
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::FINISHED);
 }
@@ -1916,6 +2016,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleProcessDiedEvent_Abnormal_001, TestSize.
     payload["pid"] = 500;
     payload["exitReason"] = 2;
     mgr.HandleProcessDiedEvent(static_cast<int64_t>(ResType::ProcessStatus::PROCESS_DIED), payload);
+    FlushBizQueue();
 
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::IN_BLOCK_LIST);
     EXPECT_TRUE(mgr.IsInBlockListLocked("com.test.bundle"));
@@ -2074,6 +2175,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleAbilityDisonnectDone_001, TestSize.Level
         new AbilityConnectCallback("com.test.bundle", "TestAbility", 0, 1001));
     EXPECT_EQ(mgr.abilityMap_.count("com.test.bundle_0"), 1);
     mgr.HandleAbilityDisonnectDone("com.test.bundle", 0);
+    FlushBizQueue();
     EXPECT_EQ(mgr.abilityMap_.count("com.test.bundle_0"), 0);
 }
 
@@ -2155,6 +2257,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleAbilityConnectDone_001, TestSize.Level1)
 
     sptr<IRemoteObject> remoteObject = new AbilityConnectCallback("com.test.bundle", "TestAbility", 0, 1001);
     mgr.HandleAbilityConnectDone("com.test.bundle", "TestAbility", 0, 1001, remoteObject);
+    FlushBizQueue();
 
     EXPECT_EQ(mgr.GetRemoteObjectLocked("com.test.bundle", "TestAbility", 0).GetRefPtr(), cached.GetRefPtr());
 }
@@ -2228,6 +2331,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleProcessDiedEvent_Normal_001, TestSize.Le
     payload["pid"] = 500;
     payload["exitReason"] = 0;
     mgr.HandleProcessDiedEvent(static_cast<int64_t>(ResType::ProcessStatus::PROCESS_DIED), payload);
+    FlushBizQueue();
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::FINISHED);
     EXPECT_EQ(mgr.taskMap_.at(1001).pid_, -1);
     EXPECT_FALSE(mgr.taskMap_.at(1001).hasShortTask_);
@@ -2249,6 +2353,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleTransientTaskEvent_InvalidValue_001, Tes
     payload["uid"] = 1001;
     payload["bundleName"] = "com.test.bundle";
     mgr.HandleTransientTaskEvent(static_cast<int64_t>(999), payload);
+    FlushBizQueue();
 
     EXPECT_FALSE(mgr.taskMap_.at(1001).hasShortTask_);
 }
@@ -2267,6 +2372,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleContinuousTaskEvent_Start_001, TestSize.
     payload["uid"] = 1001;
     payload["bundleName"] = "com.test.bundle";
     mgr.HandleContinuousTaskEvent(static_cast<int64_t>(ResType::ContinuousTaskStatus::CONTINUOUS_TASK_START), payload);
+    FlushBizQueue();
 
     EXPECT_TRUE(mgr.taskMap_.at(1001).hasLongTask_);
     EXPECT_EQ(mgr.taskMap_.at(1001).status_, TaskStatus::NOT_STARTED);
@@ -2274,7 +2380,7 @@ HWTEST_F(BackgroundLoaderMgrTest, HandleContinuousTaskEvent_Start_001, TestSize.
 
 /**
  * @tc.name: GetTaskInfoWithCheck_BlockList_001
- * @tc.desc: Test GetTaskInfoWithCheck returns E_BACKGROUND_LOADER_PROHIBITED for a block listed bundle.
+ * @tc.desc: Test GetTaskInfoWithCheck returns E_BUNDLE_IN_BLOCK_LIST for a block listed bundle.
  * @tc.type: FUNC
  */
 HWTEST_F(BackgroundLoaderMgrTest, GetTaskInfoWithCheck_BlockList_001, TestSize.Level1)
@@ -2285,7 +2391,214 @@ HWTEST_F(BackgroundLoaderMgrTest, GetTaskInfoWithCheck_BlockList_001, TestSize.L
     mgr.AddToBlockListLocked("com.test.bundle");
 
     BackgroundLoaderTaskInfo taskInfo;
-    EXPECT_EQ(mgr.GetTaskInfoWithCheck(5, taskInfo), E_BACKGROUND_LOADER_PROHIBITED);
+    EXPECT_EQ(mgr.GetTaskInfoWithCheck(5, taskInfo), E_BUNDLE_IN_BLOCK_LIST);
+}
+
+/**
+ * @tc.name: ResolveErrorInfo_SpecificCodes_001
+ * @tc.desc: Test ResolveErrorInfo returns the message declared for background loader specific codes.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BackgroundLoaderMgrTest, ResolveErrorInfo_SpecificCodes_001, TestSize.Level1)
+{
+    int32_t publicCode = 0;
+    std::string errMsg = "";
+    EXPECT_TRUE(ResolveErrorInfo(E_SYSTEM_SERVICE_NOT_READY, publicCode, errMsg));
+    EXPECT_EQ(publicCode, 9710003);
+    EXPECT_EQ(errMsg, "Background loader service operation failed. The background loader service has not started yet.");
+
+    EXPECT_TRUE(ResolveErrorInfo(E_TASK_NOT_EXIST, publicCode, errMsg));
+    EXPECT_EQ(publicCode, 9710005);
+    EXPECT_EQ(errMsg, "Background load failed. The task does not exist.");
+
+    EXPECT_TRUE(ResolveErrorInfo(E_BACKGROUND_LOADER_PROHIBITED, publicCode, errMsg));
+    EXPECT_EQ(publicCode, 9710006);
+    EXPECT_EQ(errMsg, "Background load prohibited.");
+
+    EXPECT_TRUE(ResolveErrorInfo(E_BUNDLE_IN_BLOCK_LIST, publicCode, errMsg));
+    EXPECT_EQ(publicCode, 9710006);
+    EXPECT_EQ(errMsg, "Background load prohibited. The application does not comply with the specification "
+        "and has been detected and blocked by the system.");
+
+    EXPECT_TRUE(ResolveErrorInfo(E_BACKGROUND_LOAD_NOT_ALLOWED, publicCode, errMsg));
+    EXPECT_EQ(publicCode, 9710006);
+    EXPECT_EQ(errMsg, "Background load prohibited. "
+        "Background load is not allowed under current conditions.");
+
+    EXPECT_TRUE(ResolveErrorInfo(E_TASK_STATUS_NOT_RUNNING, publicCode, errMsg));
+    EXPECT_EQ(publicCode, 9710005);
+    EXPECT_EQ(errMsg, "Background load failed. The task is not in the running state. "
+        "Finish is allowed only when the task is running.");
+
+    EXPECT_TRUE(ResolveErrorInfo(E_TASK_IS_FINISHING, publicCode, errMsg));
+    EXPECT_EQ(publicCode, 9710005);
+    EXPECT_EQ(errMsg, "Background load failed. The task is being finished. "
+        "Wait for the previous finish request to complete.");
+}
+
+/**
+ * @tc.name: ResolveErrorInfo_StandardAndGeneric_001
+ * @tc.desc: Test ResolveErrorInfo returns the message declared for standard and generic codes.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BackgroundLoaderMgrTest, ResolveErrorInfo_StandardAndGeneric_001, TestSize.Level1)
+{
+    int32_t publicCode = 0;
+    std::string errMsg = "";
+    EXPECT_TRUE(ResolveErrorInfo(E_BACKGROUND_LOADER_SERVICE_FAILED, publicCode, errMsg));
+    EXPECT_EQ(errMsg, "Background loader service operation failed.");
+
+    EXPECT_TRUE(ResolveErrorInfo(E_BACKGROUND_LOADER_FAILED, publicCode, errMsg));
+    EXPECT_EQ(errMsg, "Background load failed.");
+
+    EXPECT_TRUE(ResolveErrorInfo(E_PERMISSION_DENIED, publicCode, errMsg));
+    EXPECT_EQ(publicCode, 201);
+    EXPECT_EQ(errMsg, "Permission verification failed. "
+        "The application does not have the permission required to call the API.");
+
+    EXPECT_TRUE(ResolveErrorInfo(E_PARAM_ERROR, publicCode, errMsg));
+    EXPECT_EQ(publicCode, 401);
+    EXPECT_EQ(errMsg, "Parameter error. Possible causes: 1. Mandatory parameters are left unspecified; "
+        "2. Incorrect parameter types; 3. Parameter verification failed.");
+}
+
+/**
+ * @tc.name: ResolveErrorInfo_Fallback_001
+ * @tc.desc: Test ResolveErrorInfo falls back to the generic message for unknown codes.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BackgroundLoaderMgrTest, ResolveErrorInfo_Fallback_001, TestSize.Level1)
+{
+    int32_t publicCode = 0;
+    std::string errMsg = "";
+    constexpr int32_t unknownCode = 971000999;
+    EXPECT_FALSE(ResolveErrorInfo(unknownCode, publicCode, errMsg));
+    EXPECT_EQ(publicCode, 9710005);
+    EXPECT_EQ(errMsg, "Background load failed.");
+}
+
+/**
+ * @tc.name: SubmitBizSyncErrCode_ReturnValue_001
+ * @tc.desc: Test SubmitBizSyncErrCode synchronously returns the ErrCode produced on bizQueue_.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BackgroundLoaderMgrTest, SubmitBizSyncErrCode_ReturnValue_001, TestSize.Level1)
+{
+    auto& mgr = BackgroundLoaderMgr::GetInstance();
+    EXPECT_EQ(mgr.SubmitBizSyncErrCode([]() -> ErrCode { return ERR_OK; }), ERR_OK);
+    EXPECT_EQ(mgr.SubmitBizSyncErrCode([]() -> ErrCode { return E_TASK_NOT_EXIST; }), E_TASK_NOT_EXIST);
+    EXPECT_EQ(mgr.SubmitBizSyncErrCode([]() -> ErrCode { return E_BACKGROUND_LOADER_PROHIBITED; }),
+        E_BACKGROUND_LOADER_PROHIBITED);
+}
+
+/**
+ * @tc.name: SubmitBizSyncErrCode_Timeout_001
+ * @tc.desc: Test SubmitBizSyncErrCode returns E_BACKGROUND_LOADER_SERVICE_FAILED when the bizQueue is
+ *           blocked past the wait timeout, instead of blocking the caller indefinitely.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BackgroundLoaderMgrTest, SubmitBizSyncErrCode_Timeout_001, TestSize.Level1)
+{
+    auto& mgr = BackgroundLoaderMgr::GetInstance();
+    int32_t originTimeout = mgr.bizSyncWaitTimeoutUs_;
+    mgr.bizSyncWaitTimeoutUs_ = 200000; // 200ms，加速用例
+    // 用一个等待 promise 的头部任务占住串行 bizQueue_，制造头部任务阻塞。
+    std::promise<void> blockerPromise;
+    auto blockerFuture = blockerPromise.get_future();
+    mgr.bizQueue_->submit([&blockerFuture]() { blockerFuture.wait(); });
+    ErrCode ret = mgr.SubmitBizSyncErrCode([]() -> ErrCode { return ERR_OK; });
+    EXPECT_EQ(ret, E_SYSTEM_SERVICE_EXCEPTION);
+    blockerPromise.set_value(); // 释放头部任务，让队列排空
+    mgr.bizSyncWaitTimeoutUs_ = originTimeout;
+    FlushBizQueue();
+}
+
+/**
+ * @tc.name: BizEntryPoints_Serialization_001
+ * @tc.desc: Test GetTaskInfo/Finish/Unregister execute serialized on bizQueue_ with correct error codes
+ *           and happens-before: each op's effect is visible to the next.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BackgroundLoaderMgrTest, BizEntryPoints_Serialization_001, TestSize.Level1)
+{
+    auto& mgr = BackgroundLoaderMgr::GetInstance();
+    int32_t uid = GetCallingUid();
+    BackgroundLoaderTaskInfo taskInfo(5, "TestAbility");
+
+    // 1. 无任务：各入口返回对应的"不存在"错误码
+    EXPECT_EQ(mgr.GetTaskInfoWithCheck(5, taskInfo), E_TASK_ID_NOT_EXIST);
+    EXPECT_EQ(mgr.FinishTaskWithCheck(taskInfo), E_TASK_NOT_EXIST);
+    EXPECT_EQ(mgr.UnregisterTaskWithCheck(taskInfo), E_TASK_ID_NOT_EXIST);
+
+    // 2. 插入 RUNNING 任务；GetTaskInfo 可见（证明前序空操作未破坏状态）
+    TaskInfo info = MakeTask(uid, "com.test.bundle", "TestAbility", 0, 5);
+    info.status_ = TaskStatus::RUNNING;
+    InsertTask(uid, info);
+    EXPECT_EQ(mgr.GetTaskInfoWithCheck(5, taskInfo), ERR_OK);
+    EXPECT_EQ(taskInfo.GetTaskId(), 5);
+
+    // 3. Finish 将 RUNNING -> FINISHED；再次 Finish 看到新状态（证明 bizQueue_ 上的 happens-before）
+    EXPECT_EQ(mgr.FinishTaskWithCheck(taskInfo), ERR_OK);
+    EXPECT_EQ(mgr.taskMap_.at(uid).status_, TaskStatus::FINISHED);
+    EXPECT_EQ(mgr.FinishTaskWithCheck(taskInfo), E_TASK_STATUS_NOT_RUNNING);
+
+    // 4. Unregister 移除 FINISHED 任务；后续 GetTaskInfo 不再见其存在
+    EXPECT_EQ(mgr.UnregisterTaskWithCheck(taskInfo), ERR_OK);
+    EXPECT_FALSE(mgr.IsTaskExistLocked(uid));
+    EXPECT_EQ(mgr.GetTaskInfoWithCheck(5, taskInfo), E_TASK_ID_NOT_EXIST);
+}
+
+/**
+ * @tc.name: SubmitBizSyncErrCode_FifoOrder_001
+ * @tc.desc: Test SubmitBizSyncVoid + SubmitBizSyncErrCode share the serial bizQueue_ in FIFO order:
+ *           a trailing ErrCode fence only completes after all prior void tasks have run in order.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BackgroundLoaderMgrTest, SubmitBizSyncErrCode_FifoOrder_001, TestSize.Level1)
+{
+    auto& mgr = BackgroundLoaderMgr::GetInstance();
+    std::vector<int32_t> order;
+    mgr.SubmitBizSyncVoid([&order]() { order.push_back(1); });
+    mgr.SubmitBizSyncVoid([&order]() { order.push_back(2); });
+    mgr.SubmitBizSyncVoid([&order]() { order.push_back(3); });
+    // fence：排在三个 void 任务之后（FIFO），返回后前序任务必然已按序执行完毕
+    EXPECT_EQ(mgr.SubmitBizSyncErrCode([&order]() -> ErrCode { order.push_back(4); return ERR_OK; }), ERR_OK);
+    ASSERT_EQ(order.size(), 4u);
+    EXPECT_EQ(order[0], 1);
+    EXPECT_EQ(order[1], 2);
+    EXPECT_EQ(order[2], 3);
+    EXPECT_EQ(order[3], 4);
+}
+
+/**
+ * @tc.name: SubmitBizSyncErrCode_NullQueue_001
+ * @tc.desc: Test SubmitBizSyncErrCode returns E_SYSTEM_SERVICE_EXCEPTION when bizQueue_ is not initialized.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BackgroundLoaderMgrTest, SubmitBizSyncErrCode_NullQueue_001, TestSize.Level1)
+{
+    auto& mgr = BackgroundLoaderMgr::GetInstance();
+    auto originQueue = std::move(mgr.bizQueue_); // bizQueue_ 置空
+    EXPECT_EQ(mgr.SubmitBizSyncErrCode([]() -> ErrCode { return ERR_OK; }), E_SYSTEM_SERVICE_EXCEPTION);
+    mgr.bizQueue_ = std::move(originQueue);
+    EXPECT_NE(mgr.bizQueue_, nullptr);
+}
+
+/**
+ * @tc.name: PostDelayFinishEvent_DuplicateCancel_001
+ * @tc.desc: Test PostDelayFinishEvent cancels the previous handle when re-posting for the same uid.
+ * @tc.type: FUNC
+ */
+HWTEST_F(BackgroundLoaderMgrTest, PostDelayFinishEvent_DuplicateCancel_001, TestSize.Level1)
+{
+    auto& mgr = BackgroundLoaderMgr::GetInstance();
+    int32_t uid = 1001;
+    TaskInfo info = MakeTask(uid, "com.test.bundle", "TestAbility", 0, 1);
+    mgr.PostDelayFinishEvent(uid, false, info);
+    mgr.PostDelayFinishEvent(uid, false, info);
+    EXPECT_EQ(mgr.delayFinishTaskMap_.count(uid), 1);
+    mgr.CancelDelayFinishEvent(uid);
+    EXPECT_EQ(mgr.delayFinishTaskMap_.count(uid), 0);
 }
 } // namespace WorkScheduler
 } // namespace OHOS

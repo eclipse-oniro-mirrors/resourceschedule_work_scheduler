@@ -17,6 +17,8 @@
 #include <vector>
 #include <algorithm>
 #include <cstdint>
+#include <chrono>
+#include <future>
 #include "background_loader/ability_connect_callback.h"
 #include "ability_manager_client.h"
 #include "background_loader/background_loader_mgr.h"
@@ -70,12 +72,40 @@ const std::vector<int32_t> ABNORMAL_EXIT_REASON = {AAFwk::REASON_CPP_CRASH, AAFw
 }
 IMPLEMENT_SINGLE_INSTANCE(BackgroundLoaderMgr)
 
+void BackgroundLoaderMgr::SubmitBizSyncVoid(std::function<void()> func)
+{
+    if (bizQueue_ == nullptr) {
+        BL_HILOGE("bizQueue_ is null, skip biz task");
+        return;
+    }
+    bizQueue_->submit([func = std::move(func)]() { func(); });
+}
+
+ErrCode BackgroundLoaderMgr::SubmitBizSyncErrCode(std::function<ErrCode()> func)
+{
+    if (bizQueue_ == nullptr) {
+        BL_HILOGE("bizQueue_ is null, skip biz task");
+        return E_SYSTEM_SERVICE_EXCEPTION;
+    }
+    auto promise = std::make_shared<std::promise<ErrCode>>();
+    std::future<ErrCode> future = promise->get_future();
+    bizQueue_->submit([promise, func]() { promise->set_value(func()); });
+    if (future.wait_for(std::chrono::microseconds(bizSyncWaitTimeoutUs_)) != std::future_status::ready) {
+        BL_HILOGE("biz task wait timeout(%{public}d us), return service failed", bizSyncWaitTimeoutUs_);
+        return E_SYSTEM_SERVICE_EXCEPTION;
+    }
+    return future.get();
+}
+
 void BackgroundLoaderMgr::Init(int32_t maxTimeoutCount, int32_t backgroundLoaderTimeoutUs)
 {
     BL_HILOGI("[%{public}s:%{public}d] BackgroundLoaderMgr init", __FUNCTION__, __LINE__);
     maxTimeoutCount_ = maxTimeoutCount;
     backgroundLoaderTimeoutUs_ = backgroundLoaderTimeoutUs;
-    ffrtQueue_ = std::make_unique<ffrt::queue>("background_loader_queue");
+    if (bizQueue_ == nullptr) {
+        bizQueue_ = std::make_unique<ffrt::queue>("background_loader_biz_queue",
+            ffrt::queue_attr().qos(ffrt::qos_default));
+    }
     if (dbQueue_ == nullptr) {
         dbQueue_ = std::make_unique<ffrt::queue>("BackgroundLoaderDbQueue",
             ffrt::queue_attr().qos(ffrt::qos_default));
@@ -196,7 +226,7 @@ void BackgroundLoaderMgr::RestoreBlockListFromDb()
     }
     std::lock_guard<ffrt::mutex> lock(blockListLock_);
     blockLists_.merge(dbKeys);
-    BL_HILOGI("retore %{public}zu blockLists from db", blockLists_.size());
+    BL_HILOGI("restore %{public}zu blockLists from db", blockLists_.size());
 }
 
 TaskRow BackgroundLoaderMgr::ToTaskRow(const TaskInfo& info)
@@ -267,7 +297,7 @@ ErrCode BackgroundLoaderMgr::HandleExistingTask(const BackgroundLoaderTaskInfo& 
     // 存在：在黑名单里面 —— 不允许注册修改，返回错误码
     if (IsInBlockListLocked(bundleName)) {
         BL_HILOGE("bundleName: %{public}s is in block list, reject register", bundleName.c_str());
-        return E_BACKGROUND_LOADER_PROHIBITED;
+        return E_BUNDLE_IN_BLOCK_LIST;
     }
     // 存在：不在黑名单里面 —— 校验 taskId 和 abilityName
     std::lock_guard<ffrt::mutex> lock(taskLock_);
@@ -299,16 +329,15 @@ ErrCode BackgroundLoaderMgr::HandleExistingTask(const BackgroundLoaderTaskInfo& 
 }
 
 ErrCode BackgroundLoaderMgr::RegisterNewTask(const BackgroundLoaderTaskInfo& taskInfo, const std::string &bundleName,
-                                             int32_t appIndex, int32_t uid)
+                                             int32_t appIndex, int32_t uid, uint32_t tokenID)
 {
     // 1. 校验黑名单
     if (IsInBlockListLocked(bundleName)) {
         BL_HILOGE("bundleName %{public}s is in block list, reject register", bundleName.c_str());
-        return E_BACKGROUND_LOADER_PROHIBITED;
+        return E_BUNDLE_IN_BLOCK_LIST;
     }
 
-    // 2. 校验敏感权限
-    uint32_t tokenID = static_cast<uint32_t>(IPCSkeleton::GetCallingTokenID());
+    // 2. 校验敏感权限（tokenID 由 IPC 线程传入，避免在队列线程取到错误身份）
     if (HasPerceivableSensitivePermission(tokenID)) {
         BL_HILOGW("bundleName: %{public}s has perceivable sensitive permission, reject register", bundleName.c_str());
         AddToBlockListLocked(bundleName);
@@ -340,7 +369,7 @@ ErrCode BackgroundLoaderMgr::RegisterNewTask(const BackgroundLoaderTaskInfo& tas
         .uid_ = uid,
     };
     if (!AddNewTaskLocked(uid, info)) {
-        return E_BACKGROUND_LOADER_SERVICE_FAILED;
+        return E_TASK_EXCEED_UPPER_LIMIT;
     }
     ReportTaskChangeEvent(bundleName, appIndex, static_cast<int32_t>(ResType::BackgroundLoaderState::ADD));
     UpsertTaskToDb(uid, info);
@@ -366,51 +395,42 @@ void BackgroundLoaderMgr::CheckAndSendOnStop(int32_t uid)
                               static_cast<int32_t>(ResType::BackgroundLoaderState::DELETE));
     }
     // 超时任务已执行完毕, 清理handle表残留引用（handle 已被ffrt消费，无需cancel)
-    {
-        std::lock_guard<ffrt::mutex> lock(timeoutTaskLock_);
-        timeoutTaskMap_.erase(uid);
-    }
+    timeoutTaskMap_.erase(uid);
     PostDelayFinishEvent(uid, shouldAddToBlockList, taskInfoCopy);
 }
 
 void BackgroundLoaderMgr::PostDelayFinishEvent(int32_t uid, bool shouldAddToBlockList, const TaskInfo& taskInfo)
 {
-    if (ffrtQueue_ == nullptr) {
-        ffrtQueue_ = std::make_unique<ffrt::queue>("background_loader_queue");
+    if (bizQueue_ == nullptr) {
+        BL_HILOGE("bizQueue_ is null, cannot post delay finish event");
+        return;
     }
     // 同 uid 重复投递时先取消旧 handle，避免 handle 泄露与重复触发
-    {
-        std::lock_guard<ffrt::mutex> lock(delayFinishLock_);
-        auto it = delayFinishTaskMap_.find(uid);
-        if (it != delayFinishTaskMap_.end()) {
-            ffrtQueue_->cancel(it->second);
-            delayFinishTaskMap_.erase(it);
-            BL_HILOGW("PostDelayFinishEvent: uid %{public}d has pending delay finish event, cancel first", uid);
-        }
+    auto it = delayFinishTaskMap_.find(uid);
+    if (it != delayFinishTaskMap_.end()) {
+        bizQueue_->cancel(it->second);
+        delayFinishTaskMap_.erase(it);
+        BL_HILOGW("PostDelayFinishEvent: uid %{public}d has pending delay finish event, cancel first", uid);
     }
     TaskInfo taskInfoCopy = taskInfo;
-    ffrt::task_handle handle = ffrtQueue_->submit_h(
+    ffrt::task_handle handle = bizQueue_->submit_h(
         [uid, shouldAddToBlockList, taskInfoCopy]() mutable {
             BackgroundLoaderMgr::GetInstance().ExecuteOnStopFinish(uid, shouldAddToBlockList, taskInfoCopy);
         },
         ffrt::task_attr().delay(ON_STOP_STATUS_FRLRAY_US));
-    {
-        std::lock_guard<ffrt::mutex> lock(delayFinishLock_);
-        delayFinishTaskMap_[uid] = std::move(handle);
-    }
+    delayFinishTaskMap_[uid] = std::move(handle);
     BL_HILOGI("post delay finish event success, uid: %{public}d", uid);
 }
 
 bool BackgroundLoaderMgr::CancelDelayFinishEvent(int32_t uid)
 {
-    std::lock_guard<ffrt::mutex> lock(delayFinishLock_);
     auto it = delayFinishTaskMap_.find(uid);
     if (it == delayFinishTaskMap_.end()) {
         BL_HILOGD("CancelDelayFinishEvent: no delay finish event for uid: %{public}d", uid);
         return false;
     }
-    if (ffrtQueue_ != nullptr) {
-        ffrtQueue_->cancel(it->second);
+    if (bizQueue_ != nullptr) {
+        bizQueue_->cancel(it->second);
     }
     delayFinishTaskMap_.erase(it);
     BL_HILOGI("cancel delay finish event, uid: %{public}d", uid);
@@ -419,13 +439,11 @@ bool BackgroundLoaderMgr::CancelDelayFinishEvent(int32_t uid)
 
 void BackgroundLoaderMgr::RemoveDelayFinishHandle(int32_t uid)
 {
-    std::lock_guard<ffrt::mutex> lock(delayFinishLock_);
     delayFinishTaskMap_.erase(uid);
 }
 
 bool BackgroundLoaderMgr::IsDelayFinishPending(int32_t uid)
 {
-    std::lock_guard<ffrt::mutex> lock(delayFinishLock_);
     return delayFinishTaskMap_.find(uid) != delayFinishTaskMap_.end();
 }
 
@@ -441,43 +459,36 @@ void BackgroundLoaderMgr::ExecuteOnStopFinish(int32_t uid, bool shouldAddToBlock
 void BackgroundLoaderMgr::PostTimeoutTask(int32_t uid)
 {
     BL_HILOGI("PostTimeOutTask, uid: %{public}d", uid);
-    if (ffrtQueue_ == nullptr) {
-        BL_HILOGE("ffrtQueue_ is null, cannot post timeout task");
+    if (bizQueue_ == nullptr) {
+        BL_HILOGE("bizQueue_ is null, cannot post timeout task");
         return;
     }
     // 同 uid 重复投递时先取消旧 handle, 避免 handle 泄露与重复触发
-    {
-        std::lock_guard<ffrt::mutex> lock(timeoutTaskLock_);
-        auto it = timeoutTaskMap_.find(uid);
-        if (it != timeoutTaskMap_.end()) {
-            ffrtQueue_->cancel(it->second);
-            timeoutTaskMap_.erase(it);
-            BL_HILOGW("PostTimeoutTask: uid %{public}d has pending timeout task, cancel first", uid);
-        }
+    auto it = timeoutTaskMap_.find(uid);
+    if (it != timeoutTaskMap_.end()) {
+        bizQueue_->cancel(it->second);
+        timeoutTaskMap_.erase(it);
+        BL_HILOGW("PostTimeoutTask: uid %{public}d has pending timeout task, cancel first", uid);
     }
     ffrt::task_handle handle =
-        ffrtQueue_->submit_h([uid]() { BackgroundLoaderMgr::GetInstance().CheckAndSendOnStop(uid); },
-                             ffrt::task_attr().delay(backgroundLoaderTimeoutUs_));
-    {
-        std::lock_guard<ffrt::mutex> lock(timeoutTaskLock_);
-        timeoutTaskMap_[uid] = std::move(handle);
-    }
+        bizQueue_->submit_h([uid]() { BackgroundLoaderMgr::GetInstance().CheckAndSendOnStop(uid); },
+            ffrt::task_attr().delay(backgroundLoaderTimeoutUs_));
+    timeoutTaskMap_[uid] = std::move(handle);
     BL_HILOGI("post timeout task success, uid: %{public}d, delay: %{public}dus", uid, backgroundLoaderTimeoutUs_);
 }
 
 void BackgroundLoaderMgr::CancelTimeoutTask(int32_t uid)
 {
-    if (ffrtQueue_ == nullptr) {
-        BL_HILOGD("ffrtQueue_ is null, cannot cancel timeout task");
+    if (bizQueue_ == nullptr) {
+        BL_HILOGD("bizQueue_ is null, cannot cancel timeout task");
         return;
     }
-    std::lock_guard<ffrt::mutex> lock(timeoutTaskLock_);
     auto it = timeoutTaskMap_.find(uid);
     if (it == timeoutTaskMap_.end()) {
         BL_HILOGD("CancelTimeoutTask: no timeout task for uid: %{public}d", uid);
         return;
     }
-    int ret = ffrtQueue_->cancel(it->second);
+    int ret = bizQueue_->cancel(it->second);
     BL_HILOGI("cancel timeout task, uid: %{public}d, ret: %{public}d", uid, ret);
     timeoutTaskMap_.erase(it);
 }
@@ -519,12 +530,12 @@ bool BackgroundLoaderMgr::CheckLoadCondition(const nlohmann::json &payload, cons
                                              int32_t appIndex, int32_t &uid, int32_t &userId)
 {
     if (IsInBlockListLocked(bundleName)) {
-        BL_HILOGW("bundleName: %{public}s in block list", bundleName.c_str());
-        ReportTaskFinishEvent(bundleName, appIndex, 1, E_BACKGROUND_LOADER_PROHIBITED);
+        BL_HILOGE("bundleName: %{public}s in block list", bundleName.c_str());
+        ReportTaskFinishEvent(bundleName, appIndex, 1, E_BUNDLE_IN_BLOCK_LIST);
         return false;
     }
     if (!CanBackGroundLoadLocked(bundleName, appIndex, uid)) {
-        ReportTaskFinishEvent(bundleName, appIndex, 1, E_BACKGROUND_LOADER_PROHIBITED);
+        ReportTaskFinishEvent(bundleName, appIndex, 1, E_BACKGROUND_LOAD_NOT_ALLOWED);
         return false;
     }
     if (!IsValidUserId(payload, uid, userId)) {
@@ -544,6 +555,14 @@ void BackgroundLoaderMgr::ParseFrameNum(const nlohmann::json &payload, int32_t &
 }
 
 void BackgroundLoaderMgr::HandleBackgroundLoaderTask(const nlohmann::json& payload)
+{
+    nlohmann::json payloadCopy = payload;
+    SubmitBizSyncVoid([this, payloadCopy = std::move(payloadCopy)]() {
+        HandleBackgroundLoaderTaskInner(payloadCopy);
+    });
+}
+
+void BackgroundLoaderMgr::HandleBackgroundLoaderTaskInner(const nlohmann::json& payload)
 {
     if (!isReady_.load()) {
         BL_HILOGE("BackgroundLoaderTask service is not ready");
@@ -587,7 +606,7 @@ bool BackgroundLoaderMgr::ConnectCachedAbility(const std::string &bundleName, co
     if (remoteObject == nullptr) {
         return false;
     }
-    BL_HILOGI("remoteObject cached, direct SendOnstart for %{public}s", bundleName.c_str());
+    BL_HILOGI("remoteObject cached, direct SendOnStart for %{public}s", bundleName.c_str());
     SendOnStart(remoteObject, bundleName, appIndex, uid);
     return true;
 }
@@ -687,7 +706,6 @@ sptr<IRemoteObject> BackgroundLoaderMgr::GetRemoteObjectLocked(const std::string
     const std::string& abilityName, int32_t appIndex)
 {
     std::string key = GenerateTaskKey(bundleName, appIndex);
-    std::lock_guard<ffrt::mutex> lock(abilityMapLock_);
     auto it = abilityMap_.find(key);
     if (it != abilityMap_.end()) {
         return it->second;
@@ -698,7 +716,6 @@ sptr<IRemoteObject> BackgroundLoaderMgr::GetRemoteObjectLocked(const std::string
 void BackgroundLoaderMgr::RemoveRemoteObjectLocked(const std::string& bundleName, int32_t appIndex)
 {
     std::string key = GenerateTaskKey(bundleName, appIndex);
-    std::lock_guard<ffrt::mutex> lock(abilityMapLock_);
     auto it = abilityMap_.find(key);
     if (it != abilityMap_.end()) {
         abilityMap_.erase(it);
@@ -712,7 +729,6 @@ void BackgroundLoaderMgr::SaveRemoteObjectLocked(const std::string& bundleName,
     const std::string& abilityName, int32_t appIndex, const sptr<IRemoteObject>& remoteObject)
 {
     std::string key = GenerateTaskKey(bundleName, appIndex);
-    std::lock_guard<ffrt::mutex> lock(abilityMapLock_);
     abilityMap_[key] = remoteObject;
     BL_HILOGD("save remote object for %{public}s, appIndex: %{public}d success", bundleName.c_str(), appIndex);
 }
@@ -720,6 +736,15 @@ void BackgroundLoaderMgr::SaveRemoteObjectLocked(const std::string& bundleName,
 void BackgroundLoaderMgr::HandleAbilityConnectDone(const std::string &bundleName, const std::string& abilityName,
                                                    int32_t appIndex, int32_t uid,
                                                    const sptr<IRemoteObject>& remoteObject)
+{
+    SubmitBizSyncVoid([this, bundleName, abilityName, appIndex, uid, remoteObject]() {
+        HandleAbilityConnectDoneInner(bundleName, abilityName, appIndex, uid, remoteObject);
+    });
+}
+
+void BackgroundLoaderMgr::HandleAbilityConnectDoneInner(const std::string &bundleName,
+    const std::string& abilityName, int32_t appIndex, int32_t uid,
+    const sptr<IRemoteObject>& remoteObject)
 {
     BL_HILOGI("HandleAbilityConnectDone, bundleName: %{public}s, abilityName: %{public}s, appIndex: %{public}d, uid: "
               "%{public}d",
@@ -742,12 +767,27 @@ void BackgroundLoaderMgr::HandleAbilityConnectDone(const std::string &bundleName
 
 void BackgroundLoaderMgr::HandleAbilityDisonnectDone(const std::string &bundleName, int32_t appIndex)
 {
+    SubmitBizSyncVoid([this, bundleName, appIndex]() {
+        HandleAbilityDisonnectDoneInner(bundleName, appIndex);
+    });
+}
+
+void BackgroundLoaderMgr::HandleAbilityDisonnectDoneInner(const std::string &bundleName, int32_t appIndex)
+{
     BL_HILOGI("HandleAbilityDisonnectDone, bundleName: %{public}s, appIndex: %{public}d",
               bundleName.c_str(), appIndex);
     RemoveRemoteObjectLocked(bundleName, appIndex);
 }
 
 void BackgroundLoaderMgr::HandleAppInstallUninstall(int64_t value, const nlohmann::json& payload)
+{
+    nlohmann::json payloadCopy = payload;
+    SubmitBizSyncVoid([this, value, payloadCopy = std::move(payloadCopy)]() {
+        HandleAppInstallUninstallInner(value, payloadCopy);
+    });
+}
+
+void BackgroundLoaderMgr::HandleAppInstallUninstallInner(int64_t value, const nlohmann::json& payload)
 {
     if (!isReady_.load()) {
         BL_HILOGE("BackgroundLoaderMgr service is not ready");
@@ -767,7 +807,7 @@ void BackgroundLoaderMgr::HandleAppInstallUninstall(int64_t value, const nlohman
         BL_HILOGE("HandleAppInstallUninstall parse payload fail");
         return;
     }
-    BL_HILOGI("app uninstall, remove bundleNamme: %{public}s, uid: %{public}d, appIndex: %{public}d",
+    BL_HILOGI("app uninstall, remove bundleName: %{public}s, uid: %{public}d, appIndex: %{public}d",
               bundleName.c_str(), uid, appIndex);
     ClearAllByUid(uid, bundleName, appIndex);
 }
@@ -866,9 +906,22 @@ ErrCode BackgroundLoaderMgr::RegisterTaskWithCheck(const BackgroundLoaderTaskInf
         BL_HILOGE("BackgroundLoaderMgr service is not ready");
         return E_SYSTEM_SERVICE_NOT_READY;
     }
+    int32_t uid = IPCSkeleton::GetCallingAppUid();
+    uint32_t tokenID = static_cast<uint32_t>(IPCSkeleton::GetCallingTokenID());
+    return SubmitBizSyncErrCode([this, taskInfo, uid, tokenID]() {
+        return RegisterTaskWithCheckInner(taskInfo, uid, tokenID);
+    });
+}
+
+ErrCode BackgroundLoaderMgr::RegisterTaskWithCheckInner(const BackgroundLoaderTaskInfo& taskInfo,
+    int32_t uid, uint32_t tokenID)
+{
+    if (taskInfo.GetTaskId() <= 0) {
+        BL_HILOGE("invalid taskId: %{public}d", taskInfo.GetTaskId());
+        return E_INVALID_TASK_ID;
+    }
     std::string bundleName = "";
     int32_t appIndex = -1;
-    int32_t uid = IPCSkeleton::GetCallingAppUid();
     if (!GetAppIndexAndBundleNameByUid(uid, appIndex, bundleName)) {
         return E_SYSTEM_SERVICE_EXCEPTION;
     }
@@ -883,7 +936,7 @@ ErrCode BackgroundLoaderMgr::RegisterTaskWithCheck(const BackgroundLoaderTaskInf
         }
         return ret;
     }
-    return RegisterNewTask(taskInfo, bundleName, appIndex, uid);
+    return RegisterNewTask(taskInfo, bundleName, appIndex, uid, tokenID);
 }
 
 ErrCode BackgroundLoaderMgr::UnregisterTaskWithCheck(const BackgroundLoaderTaskInfo& taskInfo)
@@ -893,6 +946,13 @@ ErrCode BackgroundLoaderMgr::UnregisterTaskWithCheck(const BackgroundLoaderTaskI
         return E_SYSTEM_SERVICE_NOT_READY;
     }
     int32_t uid = IPCSkeleton::GetCallingAppUid();
+    return SubmitBizSyncErrCode([this, taskInfo, uid]() {
+        return UnregisterTaskWithCheckInner(taskInfo, uid);
+    });
+}
+
+ErrCode BackgroundLoaderMgr::UnregisterTaskWithCheckInner(const BackgroundLoaderTaskInfo& taskInfo, int32_t uid)
+{
     TaskInfo taskInfoCopy;
     ErrCode ret = RemoveTaskLocked(taskInfo, uid, taskInfoCopy);
     if (ret != ERR_OK) {
@@ -914,12 +974,19 @@ ErrCode BackgroundLoaderMgr::FinishTaskWithCheck(const BackgroundLoaderTaskInfo&
         BL_HILOGE("BackgroundLoaderMgr service is not ready");
         return E_SYSTEM_SERVICE_NOT_READY;
     }
+    int32_t uid = IPCSkeleton::GetCallingAppUid();
+    return SubmitBizSyncErrCode([this, taskInfo, uid]() {
+        return FinishTaskWithCheckInner(taskInfo, uid);
+    });
+}
+
+ErrCode BackgroundLoaderMgr::FinishTaskWithCheckInner(const BackgroundLoaderTaskInfo& taskInfo, int32_t uid)
+{
     BL_HILOGI("FinishTaskWithCheck, taskId: %{public}d, abilityName: %{public}s", taskInfo.GetTaskId(),
               taskInfo.GetAbilityName().c_str());
-    int32_t uid = IPCSkeleton::GetCallingAppUid();
     if (IsDelayFinishPending(uid)) {
         BL_HILOGW("task is finishing, reject finish, uid: %{public}d", uid);
-        return E_BACKGROUND_LOADER_FAILED;
+        return E_TASK_IS_FINISHING;
     }
     TaskInfo taskInfoCopy;
     ErrCode ret = FinishTaskLocked(taskInfo, uid, taskInfoCopy);
@@ -955,7 +1022,7 @@ ErrCode BackgroundLoaderMgr::FinishTaskLocked(const BackgroundLoaderTaskInfo& ta
     if (it->second.status_ != TaskStatus::RUNNING) {
         BL_HILOGE("FinishTaskLocked failed, status not running, uid: %{public}d, status: %{public}d", it->first,
                   static_cast<int32_t>(it->second.status_));
-        return E_BACKGROUND_LOADER_FAILED;
+        return E_TASK_STATUS_NOT_RUNNING;
     }
     it->second.status_ = TaskStatus::FINISHED;
     taskInfoCopy = it->second;
@@ -970,6 +1037,20 @@ ErrCode BackgroundLoaderMgr::GetTaskInfoWithCheck(int32_t taskId, BackgroundLoad
         return E_SYSTEM_SERVICE_NOT_READY;
     }
     int32_t uid = IPCSkeleton::GetCallingAppUid();
+    // 不能按引用捕获调用方的 taskInfo：SubmitBizSyncErrCode 超时返回后调用方栈帧可能已销毁，
+    // 队列里延迟执行的任务再写入该引用会造成悬垂访问。改用 shared_ptr 按值捕获，仅成功时回写。
+    auto result = std::make_shared<BackgroundLoaderTaskInfo>();
+    ErrCode ret = SubmitBizSyncErrCode([this, taskId, uid, result]() {
+        return GetTaskInfoWithCheckInner(taskId, uid, *result);
+    });
+    if (ret == ERR_OK) {
+        taskInfo = *result;
+    }
+    return ret;
+}
+
+ErrCode BackgroundLoaderMgr::GetTaskInfoWithCheckInner(int32_t taskId, int32_t uid, BackgroundLoaderTaskInfo& taskInfo)
+{
     BL_HILOGI("GetTaskInfoWithCheck taskId: %{public}d, uid: %{public}d", taskId, uid);
     std::string bundleName = "";
     ErrCode ret = GetTaskInfoLocked(uid, taskId, taskInfo, bundleName);
@@ -978,12 +1059,20 @@ ErrCode BackgroundLoaderMgr::GetTaskInfoWithCheck(int32_t taskId, BackgroundLoad
     }
     if (IsInBlockListLocked(bundleName)) {
         BL_HILOGE("bundleName: %{public}s is in block list, get taskInfo fail", bundleName.c_str());
-        return E_BACKGROUND_LOADER_PROHIBITED;
+        return E_BUNDLE_IN_BLOCK_LIST;
     }
     return ERR_OK;
 }
 
 void BackgroundLoaderMgr::HandleAppStateChangeEvent(int64_t value, const nlohmann::json &payload)
+{
+    nlohmann::json payloadCopy = payload;
+    SubmitBizSyncVoid([this, value, payloadCopy = std::move(payloadCopy)]() {
+        HandleAppStateChangeEventInner(value, payloadCopy);
+    });
+}
+
+void BackgroundLoaderMgr::HandleAppStateChangeEventInner(int64_t value, const nlohmann::json &payload)
 {
     if (!isReady_.load()) {
         BL_HILOGE("BackgroundLoaderMgr service is not ready");
@@ -1036,7 +1125,7 @@ void BackgroundLoaderMgr::HandlePerceivableIntercept(int32_t uid, BlockListReaso
 #endif
     KillApplicationByBundleName(bundleName, appIndex);
     ReportTaskChangeEvent(bundleName, appIndex, static_cast<int32_t>(ResType::BackgroundLoaderState::DELETE));
-    ReportTaskFinishEvent(bundleName, appIndex, 1, E_BACKGROUND_LOADER_PROHIBITED);
+    ReportTaskFinishEvent(bundleName, appIndex, 1, E_TASK_EXECUTE_PERCEPTIBLE_TASK);
 }
 
 void BackgroundLoaderMgr::KillApplicationByBundleName(const std::string &bundleName, int32_t appIndex)
@@ -1058,7 +1147,7 @@ bool BackgroundLoaderMgr::HasPerceivableSensitivePermission(uint32_t tokenID)
 {
     if (Security::AccessToken::PrivacyKit::IsAllowedUsingPermission(
         tokenID, std::string(OHOS_PERMISSION_CAMERA_BACKGROUND))) {
-        BL_HILOGW("app has CEMERA_BACKGROUND permission");
+        BL_HILOGW("app has CAMERA_BACKGROUND permission");
         return true;
     }
     if (Security::AccessToken::PrivacyKit::IsAllowedUsingPermission(
@@ -1068,7 +1157,7 @@ bool BackgroundLoaderMgr::HasPerceivableSensitivePermission(uint32_t tokenID)
     }
     if (Security::AccessToken::PrivacyKit::IsAllowedUsingPermission(
         tokenID, std::string(OHOS_PERMISSION_LOCATION_IN_BACKGROUND))) {
-        BL_HILOGW("app has LOACTION_IN_BACKGROUND permission");
+        BL_HILOGW("app has LOCATION_IN_BACKGROUND permission");
         return true;
     }
     return false;
@@ -1135,7 +1224,7 @@ ErrCode BackgroundLoaderMgr::RemoveTaskLocked(const BackgroundLoaderTaskInfo &ta
         return E_TASK_IS_RUNNING;
     } else if (it->second.status_ == TaskStatus::IN_BLOCK_LIST) {
         BL_HILOGE("RemoveTaskLocked failed, task in block list, uid: %{public}d", uid);
-        return E_BACKGROUND_LOADER_PROHIBITED;
+        return E_BUNDLE_IN_BLOCK_LIST;
     }
     taskInfoCopy = it->second;
     taskMap_.erase(it);
@@ -1319,7 +1408,7 @@ ErrCode BackgroundLoaderMgr::GetTaskInfoLocked(int32_t uid, int32_t taskId,
     // 黑名单中的应用， 获取信息时需要返回错误码
     if (it->second.status_ == TaskStatus::IN_BLOCK_LIST) {
         BL_HILOGE("GetTaskInfoLocked failed, task is in block list, uid: %{public}d", uid);
-        return E_BACKGROUND_LOADER_PROHIBITED;
+        return E_BUNDLE_IN_BLOCK_LIST;
     }
     TaskInfo info = it->second;
     bundleName = info.bundleName_;
@@ -1475,6 +1564,14 @@ bool BackgroundLoaderMgr::RemoveFromBlockListLocked(const std::string &bundleNam
 
 void BackgroundLoaderMgr::HandleTransientTaskEvent(int64_t value, const nlohmann::json &payload)
 {
+    nlohmann::json payloadCopy = payload;
+    SubmitBizSyncVoid([this, value, payloadCopy = std::move(payloadCopy)]() {
+        HandleTransientTaskEventInner(value, payloadCopy);
+    });
+}
+
+void BackgroundLoaderMgr::HandleTransientTaskEventInner(int64_t value, const nlohmann::json &payload)
+{
     if (!isReady_.load()) {
         BL_HILOGE("BackgroundLoaderMgr service is not ready");
         return;
@@ -1506,6 +1603,14 @@ void BackgroundLoaderMgr::HandleTransientTaskEvent(int64_t value, const nlohmann
 
 void BackgroundLoaderMgr::HandleContinuousTaskEvent(int64_t value, const nlohmann::json &payload)
 {
+    nlohmann::json payloadCopy = payload;
+    SubmitBizSyncVoid([this, value, payloadCopy = std::move(payloadCopy)]() {
+        HandleContinuousTaskEventInner(value, payloadCopy);
+    });
+}
+
+void BackgroundLoaderMgr::HandleContinuousTaskEventInner(int64_t value, const nlohmann::json &payload)
+{
     if (!isReady_.load()) {
         BL_HILOGE("BackgroundLoaderMgr service is not ready");
         return;
@@ -1534,6 +1639,14 @@ void BackgroundLoaderMgr::HandleContinuousTaskEvent(int64_t value, const nlohman
 }
 
 void BackgroundLoaderMgr::HandleAppAudioRenderStateChangeEvent(int64_t value, const nlohmann::json &payload)
+{
+    nlohmann::json payloadCopy = payload;
+    SubmitBizSyncVoid([this, value, payloadCopy = std::move(payloadCopy)]() {
+        HandleAppAudioRenderStateChangeEventInner(value, payloadCopy);
+    });
+}
+
+void BackgroundLoaderMgr::HandleAppAudioRenderStateChangeEventInner(int64_t value, const nlohmann::json &payload)
 {
     if (!isReady_.load()) {
         BL_HILOGE("BackgroundLoaderMgr service is not ready");
@@ -1565,6 +1678,14 @@ void BackgroundLoaderMgr::HandleAppAudioRenderStateChangeEvent(int64_t value, co
 
 void BackgroundLoaderMgr::HandleAppAudioCaptureStateChangeEvent(int64_t value, const nlohmann::json &payload)
 {
+    nlohmann::json payloadCopy = payload;
+    SubmitBizSyncVoid([this, value, payloadCopy = std::move(payloadCopy)]() {
+        HandleAppAudioCaptureStateChangeEventInner(value, payloadCopy);
+    });
+}
+
+void BackgroundLoaderMgr::HandleAppAudioCaptureStateChangeEventInner(int64_t value, const nlohmann::json &payload)
+{
     if (!isReady_.load()) {
         BL_HILOGE("BackgroundLoaderMgr service is not ready");
         return;
@@ -1582,6 +1703,14 @@ void BackgroundLoaderMgr::HandleAppAudioCaptureStateChangeEvent(int64_t value, c
 
 void BackgroundLoaderMgr::HandleAppTorchStateEvent(int64_t value, const nlohmann::json &payload)
 {
+    nlohmann::json payloadCopy = payload;
+    SubmitBizSyncVoid([this, value, payloadCopy = std::move(payloadCopy)]() {
+        HandleAppTorchStateEventInner(value, payloadCopy);
+    });
+}
+
+void BackgroundLoaderMgr::HandleAppTorchStateEventInner(int64_t value, const nlohmann::json &payload)
+{
     if (!isReady_.load()) {
         BL_HILOGE("BackgroundLoaderMgr service is not ready");
         return;
@@ -1598,6 +1727,14 @@ void BackgroundLoaderMgr::HandleAppTorchStateEvent(int64_t value, const nlohmann
 }
 
 void BackgroundLoaderMgr::HandleProcessDiedEvent(int64_t value, const nlohmann::json &payload)
+{
+    nlohmann::json payloadCopy = payload;
+    SubmitBizSyncVoid([this, value, payloadCopy = std::move(payloadCopy)]() {
+        HandleProcessDiedEventInner(value, payloadCopy);
+    });
+}
+
+void BackgroundLoaderMgr::HandleProcessDiedEventInner(int64_t value, const nlohmann::json &payload)
 {
     if (!isReady_.load()) {
         BL_HILOGE("BackgroundLoaderMgr service is not ready");

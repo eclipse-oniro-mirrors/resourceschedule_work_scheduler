@@ -31,16 +31,27 @@ constexpr uint32_t TASK_INFO_PARAMS = 1;
 
 const char* ABILITY_NAME = "abilityName";
 const char* TASK_ID = "taskId";
+const char* ASYNC_WORK_NAME = "BackgroundLoaderTask";
 }
 
 namespace OHOS {
 namespace WorkScheduler {
 using namespace BackgroundLoader;
-struct GetTaskInfoAsyncContext : public AsyncWorkData {
-    explicit GetTaskInfoAsyncContext(napi_env env) : AsyncWorkData(env) {}
-    BackgroundLoaderTaskInfo taskInfo;
-    int32_t taskId {0};
+
+enum class BackgroundLoaderOp : int32_t {
+    REGISTER,
+    UNREGISTER,
+    FINISH,
+    GET_TASK_INFO,
 };
+
+struct BackgroundLoaderAsyncContext : public AsyncWorkData {
+    explicit BackgroundLoaderAsyncContext(napi_env env) : AsyncWorkData(env) {}
+    BackgroundLoaderTaskInfo taskInfo;
+    BackgroundLoaderOp op {BackgroundLoaderOp::REGISTER};
+};
+
+napi_value RunTaskAsync(napi_env env, BackgroundLoaderOp op, const BackgroundLoaderTaskInfo& taskInfo);
 
 bool GetTaskInfo(napi_env env, napi_callback_info info, BackgroundLoaderTaskInfo& taskInfo)
 {
@@ -77,10 +88,7 @@ napi_value RegisterTask(napi_env env, napi_callback_info info)
     if (!GetTaskInfo(env, info, taskInfo)) {
         return Common::NapiGetNull(env);
     }
-    ErrCode errCode = WorkSchedulerSrvClient::GetInstance().RegisterTask(taskInfo);
-    BackgroundLoaderNapiHelper::HandleBackgroundLoaderError(env, errCode);
-    WS_HILOGD("Register task napi end.");
-    return Common::NapiGetNull(env);
+    return RunTaskAsync(env, BackgroundLoaderOp::REGISTER, taskInfo);
 }
 
 napi_value UnregisterTask(napi_env env, napi_callback_info info)
@@ -90,10 +98,7 @@ napi_value UnregisterTask(napi_env env, napi_callback_info info)
     if (!GetTaskInfo(env, info, taskInfo)) {
         return Common::NapiGetNull(env);
     }
-    ErrCode errCode = WorkSchedulerSrvClient::GetInstance().UnregisterTask(taskInfo);
-    BackgroundLoaderNapiHelper::HandleBackgroundLoaderError(env, errCode);
-    WS_HILOGD("Unregister task napi end.");
-    return Common::NapiGetNull(env);
+    return RunTaskAsync(env, BackgroundLoaderOp::UNREGISTER, taskInfo);
 }
 
 napi_value FinishTask(napi_env env, napi_callback_info info)
@@ -103,19 +108,32 @@ napi_value FinishTask(napi_env env, napi_callback_info info)
     if (!GetTaskInfo(env, info, taskInfo)) {
         return Common::NapiGetNull(env);
     }
-    ErrCode errCode = WorkSchedulerSrvClient::GetInstance().FinishTask(taskInfo);
-    BackgroundLoaderNapiHelper::HandleBackgroundLoaderError(env, errCode);
-    WS_HILOGD("Finish task napi end.");
-    return Common::NapiGetNull(env);
+    return RunTaskAsync(env, BackgroundLoaderOp::FINISH, taskInfo);
 }
 
-void GetTaskInfoExecute(napi_env env, void* data)
+void BackgroundLoaderExecute(napi_env env, void* data)
 {
-    auto* context = static_cast<GetTaskInfoAsyncContext*>(data);
+    auto* context = static_cast<BackgroundLoaderAsyncContext*>(data);
     if (context == nullptr) {
         return;
     }
-    context->errorCode = WorkSchedulerSrvClient::GetInstance().GetTaskInfo(context->taskId, context->taskInfo);
+    switch (context->op) {
+        case BackgroundLoaderOp::REGISTER:
+            context->errorCode = WorkSchedulerSrvClient::GetInstance().RegisterTask(context->taskInfo);
+            break;
+        case BackgroundLoaderOp::UNREGISTER:
+            context->errorCode = WorkSchedulerSrvClient::GetInstance().UnregisterTask(context->taskInfo);
+            break;
+        case BackgroundLoaderOp::FINISH:
+            context->errorCode = WorkSchedulerSrvClient::GetInstance().FinishTask(context->taskInfo);
+            break;
+        case BackgroundLoaderOp::GET_TASK_INFO:
+            context->errorCode = WorkSchedulerSrvClient::GetInstance().GetTaskInfo(context->taskInfo.GetTaskId(),
+                context->taskInfo);
+            break;
+        default:
+            break;
+    }
 }
 
 napi_value CreateTaskInfoResult(napi_env env, const BackgroundLoaderTaskInfo& taskInfo)
@@ -135,7 +153,36 @@ napi_value CreateTaskInfoResult(napi_env env, const BackgroundLoaderTaskInfo& ta
     return result;
 }
 
-void HandlePromiseMode(napi_env env, GetTaskInfoAsyncContext* context, napi_value result)
+napi_value CreateBusinessErrorValue(napi_env env, int32_t publicCode, const std::string& errMsg)
+{
+    napi_value error = nullptr;
+    napi_value eMsg = nullptr;
+    if (napi_create_string_utf8(env, errMsg.c_str(), NAPI_AUTO_LENGTH, &eMsg) != napi_ok ||
+        napi_create_error(env, nullptr, eMsg, &error) != napi_ok) {
+        return nullptr;
+    }
+    napi_value eCode = nullptr;
+    if (napi_create_int32(env, publicCode, &eCode) == napi_ok) {
+        napi_set_named_property(env, error, "code", eCode);
+    }
+    return error;
+}
+
+void RejectDeferredWithError(napi_env env, napi_deferred deferred, int32_t errCode, const char* reason)
+{
+    int32_t publicCode = 0;
+    std::string errMsg = "";
+    ResolveErrorInfo(errCode, publicCode, errMsg);
+    BL_HILOGE("%{public}s, code: %{public}d, msg: %{public}s", reason, publicCode, errMsg.c_str());
+    napi_value error = CreateBusinessErrorValue(env, publicCode, errMsg);
+    if (error == nullptr) {
+        BL_HILOGE("build business error failed, reject with undefined");
+        napi_get_undefined(env, &error);
+    }
+    napi_reject_deferred(env, deferred, error);
+}
+
+void HandlePromiseMode(napi_env env, BackgroundLoaderAsyncContext* context, napi_value result)
 {
     if (context->deferred == nullptr) {
         return;
@@ -143,34 +190,66 @@ void HandlePromiseMode(napi_env env, GetTaskInfoAsyncContext* context, napi_valu
     if (context->errorCode == ERR_OK) {
         napi_resolve_deferred(env, context->deferred, result);
     } else {
-        int32_t errCodeInfo = 0;
-        std::string errMsg = "";
-        ResolveErrorInfo(context->errorCode, errCodeInfo, errMsg);
-        napi_value error = nullptr;
-        napi_value eCode = nullptr;
-        napi_value eMsg = nullptr;
-        NAPI_CALL_RETURN_VOID(env, napi_create_int32(env, errCodeInfo, &eCode));
-        NAPI_CALL_RETURN_VOID(env, napi_create_string_utf8(env, errMsg.c_str(), errMsg.length(), &eMsg));
-        NAPI_CALL_RETURN_VOID(env, napi_create_object(env, &error));
-        NAPI_CALL_RETURN_VOID(env, napi_set_named_property(env, error, "code", eCode));
-        NAPI_CALL_RETURN_VOID(env, napi_set_named_property(env, error, "message", eMsg));
-        NAPI_CALL_RETURN_VOID(env, napi_reject_deferred(env, context->deferred, error));
+        RejectDeferredWithError(env, context->deferred, context->errorCode, "Background loader async task failed");
     }
 }
 
-void GetTaskInfoComplete(napi_env env, napi_status status, void* data)
+void BackgroundLoaderComplete(napi_env env, napi_status status, void* data)
 {
-    auto* context = static_cast<GetTaskInfoAsyncContext*>(data);
+    auto* context = static_cast<BackgroundLoaderAsyncContext*>(data);
     if (context == nullptr) {
         return;
     }
-    std::unique_ptr<GetTaskInfoAsyncContext> callbackPtr {context};
+    std::unique_ptr<BackgroundLoaderAsyncContext> callbackPtr {context};
+    if (status != napi_ok) {
+        // 任务被取消/执行异常（Execute 可能未运行），errorCode 仍是默认 ERR_OK，不能走成功分支 resolve
+        RejectDeferredWithError(env, context->deferred, BackgroundLoader::E_SYSTEM_SERVICE_EXCEPTION,
+            "async work cancelled or aborted");
+        return;  // callbackPtr 析构照常释放 context 与 async_work
+    }
 
     napi_value result = nullptr;
-    if (context->errorCode == ERR_OK) {
+    if (context->op == BackgroundLoaderOp::GET_TASK_INFO && context->errorCode == ERR_OK) {
         result = CreateTaskInfoResult(env, context->taskInfo);
+    } else {
+        NAPI_CALL_RETURN_VOID(env, napi_get_undefined(env, &result));
+    }
+    if (result == nullptr) {
+        // 结果为空（CreateTaskInfoResult 构造失败等）。pending exception 的清理与 reject 统一由
+        // RejectDeferredWithError 处理，避免把 nullptr 传给 napi_resolve_deferred，也不在 pending 状态下违规调 napi。
+        RejectDeferredWithError(env, context->deferred, BackgroundLoader::E_MEMORY_OPERATION_FAILED,
+            "result is null before resolve");
+        return;
     }
     HandlePromiseMode(env, context, result);
+}
+
+napi_value RunTaskAsync(napi_env env, BackgroundLoaderOp op, const BackgroundLoaderTaskInfo& taskInfo)
+{
+    auto* context = new (std::nothrow) BackgroundLoaderAsyncContext(env);
+    if (context == nullptr) {
+        napi_value promise = nullptr;
+        napi_deferred deferred = nullptr;
+        NAPI_CALL(env, napi_create_promise(env, &deferred, &promise));
+        RejectDeferredWithError(env, deferred, BackgroundLoader::E_MEMORY_OPERATION_FAILED,
+            "create async context failed, reject promise");
+        return promise;
+    }
+    std::unique_ptr<BackgroundLoaderAsyncContext> contextPtr {context};
+    context->taskInfo = taskInfo;
+    context->op = op;
+
+    napi_value promise = nullptr;
+    NAPI_CALL(env, napi_create_promise(env, &context->deferred, &promise));
+
+    napi_value resource = nullptr;
+    NAPI_CALL(env, napi_create_string_utf8(env, ASYNC_WORK_NAME, NAPI_AUTO_LENGTH, &resource));
+    NAPI_CALL(env, napi_create_async_work(env, nullptr, resource, BackgroundLoaderExecute, BackgroundLoaderComplete,
+        static_cast<void*>(context), &context->asyncWork));
+    NAPI_CALL(env, napi_queue_async_work(env, context->asyncWork));
+    contextPtr.release();
+
+    return promise;
 }
 
 napi_value GetTaskInfo(napi_env env, napi_callback_info info)
@@ -192,28 +271,7 @@ napi_value GetTaskInfo(napi_env env, napi_callback_info info)
 
     int32_t taskId = 0;
     NAPI_CALL(env, napi_get_value_int32(env, argv[taskIdIndex], &taskId));
-
-    auto* context = new (std::nothrow) GetTaskInfoAsyncContext(env);
-    if (context == nullptr) {
-        napi_throw_error(env, nullptr, "failed to create context");
-        return Common::NapiGetNull(env);
-    }
-    std::unique_ptr<GetTaskInfoAsyncContext> contextPtr {context};
-    context->taskId = taskId;
-
-    napi_value promise = nullptr;
-    NAPI_CALL(env, napi_create_promise(env, &context->deferred, &promise));
-
-    napi_value resource = nullptr;
-    NAPI_CALL(env, napi_create_string_utf8(env, "GetTaskInfo", NAPI_AUTO_LENGTH, &resource));
-    NAPI_CALL(env, napi_create_async_work(env, nullptr, resource, GetTaskInfoExecute, GetTaskInfoComplete,
-        static_cast<void*>(context), &context->asyncWork));
-    NAPI_CALL(env, napi_queue_async_work(env, context->asyncWork));
-    contextPtr.release();
-
-    WS_HILOGD("Get task info napi end.");
-    return promise;
+    return RunTaskAsync(env, BackgroundLoaderOp::GET_TASK_INFO, BackgroundLoaderTaskInfo(taskId, ""));
 }
-
 }  // namespace WorkScheduler
 }  // namespace OHOS

@@ -39,9 +39,14 @@ enum StopCode : i32 {
   EXECUTE_ERROR = 4
 }
 
-function RegisterTask(taskInfo: TaskInfo): void;
-function UnregisterTask(taskInfo: TaskInfo): void;
-function FinishTask(taskInfo: TaskInfo): void;
+@rename("registerTask")
+@promise function RegisterTaskPromise(taskInfo: TaskInfo): void;
+
+@rename("unregisterTask")
+@promise function UnregisterTaskPromise(taskInfo: TaskInfo): void;
+
+@rename("finishTask")
+@promise function FinishTaskPromise(taskInfo: TaskInfo): void;
 
 @rename("getTaskInfo")
 @promise function GetTaskInfoPromise(taskId: i32): TaskInfo;

@@ -27,74 +27,64 @@ using namespace ohos::resourceschedule::backgroundLoader;
 using namespace OHOS::WorkScheduler;
 using namespace OHOS;
 
-void RegisterTask(const ::ohos::resourceschedule::backgroundLoader::TaskInfo& taskInfo)
+namespace {
+
+// 统一处理客户端调用失败：errCode 为 ERR_OK 时直接返回，否则翻译错误码、记日志并上报 business error。
+void HandleTaskError(const char* op, ErrCode errCode)
+{
+    if (errCode == ERR_OK) {
+        return;
+    }
+    int32_t publicCode = errCode;
+    std::string errMsg = "";
+    BackgroundLoader::ResolveErrorInfo(errCode, publicCode, errMsg);
+    WS_HILOGE("%{public}s fail, code: %{public}d, msg: %{public}s", op, publicCode, errMsg.c_str());
+    set_business_error(publicCode, errMsg);
+}
+
+void RegisterTaskPromise(const ::ohos::resourceschedule::backgroundLoader::TaskInfo& taskInfo)
 {
     if (!BackgroundLoader::Common::CheckTaskParams(taskInfo)) {
         return;
     }
-    BackgroundLoaderTaskInfo info (taskInfo.taskId, std::string(taskInfo.abilityName));
-
+    BackgroundLoaderTaskInfo info(taskInfo.taskId, std::string(taskInfo.abilityName));
     ErrCode errCode = WorkSchedulerSrvClient::GetInstance().RegisterTask(info);
-    if (errCode != ERR_OK) {
-        int32_t publicCode = errCode;
-        std::string errMsg = "";
-        BackgroundLoader::ResolveErrorInfo(errCode, publicCode, errMsg);
-        WS_HILOGE("RegisterTask fail: %{public}s", errMsg.c_str());
-        set_business_error(publicCode, errMsg);
-    }
+    HandleTaskError("RegisterTask", errCode);
 }
 
-void UnregisterTask(const ::ohos::resourceschedule::backgroundLoader::TaskInfo& taskInfo)
+void UnregisterTaskPromise(const ::ohos::resourceschedule::backgroundLoader::TaskInfo& taskInfo)
 {
     if (!BackgroundLoader::Common::CheckTaskParams(taskInfo)) {
         return;
     }
-    BackgroundLoaderTaskInfo info (taskInfo.taskId, std::string(taskInfo.abilityName));
-
+    BackgroundLoaderTaskInfo info(taskInfo.taskId, std::string(taskInfo.abilityName));
     ErrCode errCode = WorkSchedulerSrvClient::GetInstance().UnregisterTask(info);
-    if (errCode != ERR_OK) {
-        int32_t publicCode = errCode;
-        std::string errMsg = "";
-        BackgroundLoader::ResolveErrorInfo(errCode, publicCode, errMsg);
-        WS_HILOGE("UnregisterTask fail: %{public}s", errMsg.c_str());
-        set_business_error(publicCode, errMsg);
-    }
+    HandleTaskError("UnregisterTask", errCode);
 }
 
-void FinishTask(const ::ohos::resourceschedule::backgroundLoader::TaskInfo& taskInfo)
+void FinishTaskPromise(const ::ohos::resourceschedule::backgroundLoader::TaskInfo& taskInfo)
 {
     if (!BackgroundLoader::Common::CheckTaskParams(taskInfo)) {
         return;
     }
-    BackgroundLoaderTaskInfo info (taskInfo.taskId, std::string(taskInfo.abilityName));
-
+    BackgroundLoaderTaskInfo info(taskInfo.taskId, std::string(taskInfo.abilityName));
     ErrCode errCode = WorkSchedulerSrvClient::GetInstance().FinishTask(info);
-    if (errCode != ERR_OK) {
-        int32_t publicCode = errCode;
-        std::string errMsg = "";
-        BackgroundLoader::ResolveErrorInfo(errCode, publicCode, errMsg);
-        WS_HILOGE("FinishTask fail: %{public}s", errMsg.c_str());
-        set_business_error(publicCode, errMsg);
-    }
+    HandleTaskError("FinishTask", errCode);
 }
 
 ::ohos::resourceschedule::backgroundLoader::TaskInfo GetTaskInfoPromise(int32_t taskId)
 {
     BackgroundLoaderTaskInfo info;
     ErrCode errCode = WorkSchedulerSrvClient::GetInstance().GetTaskInfo(taskId, info);
-    if (errCode != ERR_OK) {
-        int32_t publicCode = errCode;
-        std::string errMsg = "";
-        BackgroundLoader::ResolveErrorInfo(errCode, publicCode, errMsg);
-        WS_HILOGE("GetTaskInfoPromise fail: %{public}s", errMsg.c_str());
-        set_business_error(publicCode, errMsg);
-    }
+    HandleTaskError("GetTaskInfoPromise", errCode);
     ::ohos::resourceschedule::backgroundLoader::TaskInfo taskInfo{info.GetTaskId(),
         ::taihe::string(info.GetAbilityName())};
     return taskInfo;
 }
 
-TH_EXPORT_CPP_API_RegisterTask(RegisterTask);
-TH_EXPORT_CPP_API_UnregisterTask(UnregisterTask);
-TH_EXPORT_CPP_API_FinishTask(FinishTask);
+} // namespace
+
+TH_EXPORT_CPP_API_RegisterTaskPromise(RegisterTaskPromise);
+TH_EXPORT_CPP_API_UnregisterTaskPromise(UnregisterTaskPromise);
+TH_EXPORT_CPP_API_FinishTaskPromise(FinishTaskPromise);
 TH_EXPORT_CPP_API_GetTaskInfoPromise(GetTaskInfoPromise);
