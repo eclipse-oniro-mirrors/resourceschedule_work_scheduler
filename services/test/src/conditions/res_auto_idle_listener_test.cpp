@@ -114,7 +114,7 @@ HWTEST_F(ResAutoIdleListenerTest, Start_RegistersInnerListener, TestSize.Level1)
     ASSERT_NE(listener->innerListener_.GetRefPtr(), nullptr);
     auto innerListener = static_cast<ResAutoIdleListener::InnerEventListener*>(
         listener->innerListener_.GetRefPtr());
-    EXPECT_NE(innerListener, nullptr);
+    ASSERT_EQ(innerListener->outer_.lock().get(), listener.get());
     listener->Stop();
 }
 

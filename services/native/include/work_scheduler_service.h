@@ -315,7 +315,6 @@ public:
      * @brief Report deep idle work stop to res_sched.
      *
      * @param workInfo work info.
-     * @param duration work duration.
      */
     void ReportDeepIdleWorkStop(const std::shared_ptr<WorkInfo>& workInfo);
 #endif

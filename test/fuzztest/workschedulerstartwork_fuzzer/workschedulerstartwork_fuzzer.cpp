@@ -39,7 +39,7 @@
 #ifdef CAR_PLATFORM
 #include "conditions/res_auto_idle_listener.h"
 #include "res_type.h"
-#define DEFUALT_SA_ID 100
+#define DEFAULT_SA_ID 100
 #define ILLEGAL_EVENT_VALUE 2
 #endif
 
