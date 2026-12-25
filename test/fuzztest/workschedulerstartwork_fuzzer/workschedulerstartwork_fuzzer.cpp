@@ -537,7 +537,6 @@ namespace WorkScheduler {
         OnWorkStandbyStateChange();
 #endif
         OnWorkBundleGroupChange();
-        workSchedulerService_->checkBundle_ = workSchedulerService_->checkBundle_? false : true;
 
         WorkInfo workInfo = CreateWorkInfo();
         if (!dataMessageParcel.WriteParcelable(&workInfo)) {

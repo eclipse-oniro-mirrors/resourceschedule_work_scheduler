@@ -15,13 +15,11 @@
 #ifndef RES_AUTO_IDLE_LISTENER_H
 #define RES_AUTO_IDLE_LISTENER_H
 #ifdef CAR_PLATFORM
-#include <memory>
-#include <algorithm>
-#include <memory>
 
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 #include "icondition_listener.h"
 #include "res_sched_event_listener.h"

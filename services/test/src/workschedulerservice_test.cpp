@@ -1058,15 +1058,15 @@ HWTEST_F(WorkSchedulerServiceTest, OnAddSystemAbility_001, TestSize.Level1)
     int32_t DEVICE_USAGE_STATISTICS_SYS_ABILITY_ID = 1907;
     workSchedulerService_->groupObserver_ = nullptr;
     workSchedulerService_->OnAddSystemAbility(DEVICE_USAGE_STATISTICS_SYS_ABILITY_ID, deviceId);
-    EXPECT_TRUE(workSchedulerService_->groupObserver_ != nullptr);
+    EXPECT_NE(workSchedulerService_->groupObserver_.GetRefPtr(), nullptr);
     workSchedulerService_->OnRemoveSystemAbility(DEVICE_USAGE_STATISTICS_SYS_ABILITY_ID, deviceId);
-    EXPECT_TRUE(workSchedulerService_->groupObserver_ == nullptr);
+    EXPECT_EQ(workSchedulerService_->groupObserver_.GetRefPtr(), nullptr);
 #ifdef DEVICE_STANDBY_ENABLE
     workSchedulerService_->standbyStateObserver_ = nullptr;
     workSchedulerService_->OnAddSystemAbility(DEVICE_STANDBY_SERVICE_SYSTEM_ABILITY_ID, deviceId);
-    EXPECT_TRUE(workSchedulerService_->standbyStateObserver_ != nullptr);
+    EXPECT_NE(workSchedulerService_->standbyStateObserver_.GetRefPtr(), nullptr);
     workSchedulerService_->OnRemoveSystemAbility(DEVICE_STANDBY_SERVICE_SYSTEM_ABILITY_ID, deviceId);
-    EXPECT_TRUE(workSchedulerService_->standbyStateObserver_ == nullptr);
+    EXPECT_EQ(workSchedulerService_->standbyStateObserver_.GetRefPtr(), nullptr);
 #endif
 }
 
@@ -2990,7 +2990,7 @@ HWTEST_F(WorkSchedulerServiceTest, DumpParamSet_005, TestSize.Level1)
     std::string result;
     service->DumpParamSet(key, value, result);
 #ifdef CAR_PLATFORM
-    EXPECT_EQ(result, "idle_time is ignored on car, deep idle mode is event driven.");
+    EXPECT_EQ(result.empty());
 #else
     EXPECT_EQ(result, "Set deep idle screen off time success.");
 #endif

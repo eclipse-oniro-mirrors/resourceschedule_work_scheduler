@@ -110,11 +110,11 @@ void ResAutoIdleListenerTest::TearDown()
 HWTEST_F(ResAutoIdleListenerTest, Start_RegistersInnerListener, TestSize.Level1)
 {
     auto listener = std::make_shared<ResAutoIdleListener>(workQueueManager_, service_);
-    EXPECT_TRUE(listener->Start());
-    ASSERT_TRUE(listener->innerListener_ != nullptr);
+    EXPECT_EQ(listener->Start(), true);
+    ASSERT_NE(listener->innerListener_.GetRefPtr(), nullptr);
     auto innerListener = static_cast<ResAutoIdleListener::InnerEventListener*>(
         listener->innerListener_.GetRefPtr());
-    EXPECT_TRUE(innerListener != nullptr);
+    EXPECT_NE(innerListener, nullptr);
     listener->Stop();
 }
 
@@ -159,7 +159,7 @@ HWTEST_F(ResAutoIdleListenerTest, OnConditionChanged_DoesNotChangeDeepIdleState_
     auto conditionVal = std::make_shared<DetectorValue>(DEFAULT_SA_ID, 0, true, "");
     listener->OnConditionChanged(WorkCondition::Type::DEEP_IDLE, conditionVal);
     // The condition notification does not carry enter/exit semantics, so the deep idle state is untouched.
-    EXPECT_TRUE(DelayedSingleton<DataManager>::GetInstance()->GetDeepIdle());
+    EXPECT_EQ(DelayedSingleton<DataManager>::GetInstance()->GetDeepIdle(), true);
 }
 
 /**
@@ -238,7 +238,7 @@ HWTEST_F(ResAutoIdleListenerTest, HandleEventValue_InvalidValue_KeepsDeepIdle, T
     DelayedSingleton<DataManager>::GetInstance()->SetDeepIdle(true);
     auto listener = std::make_shared<ResAutoIdleListener>(workQueueManager_, service_);
     listener->HandleEventValue(2);
-    EXPECT_TRUE(DelayedSingleton<DataManager>::GetInstance()->GetDeepIdle());
+    EXPECT_EQ(DelayedSingleton<DataManager>::GetInstance()->GetDeepIdle(), true);
 }
 
 /**
