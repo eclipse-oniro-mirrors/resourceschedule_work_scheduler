@@ -2990,7 +2990,7 @@ HWTEST_F(WorkSchedulerServiceTest, DumpParamSet_005, TestSize.Level1)
     std::string result;
     service->DumpParamSet(key, value, result);
 #ifdef CAR_PLATFORM
-    EXPECT_EQ(result.empty());
+    EXPECT_EQ(result.empty(), true);
 #else
     EXPECT_EQ(result, "Set deep idle screen off time success.");
 #endif

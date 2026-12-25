@@ -383,7 +383,7 @@ namespace WorkScheduler {
         resAutoIdleListener->Start();
 
         sptr<ResAutoIdleListener::InnerEventListener> innerListener =
-            new (std::nothrow) ResAutoIdleListener::InnerEventListener(*resAutoIdleListener);
+            new (std::nothrow) ResAutoIdleListener::InnerEventListener(resAutoIdleListener->weak_from_this());
         std::unordered_map<std::string, std::string> extInfo;
         extInfo["bundleName"] = "bundleName";
         extInfo["workId"] = "10000";

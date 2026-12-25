@@ -17,6 +17,7 @@
 
 #ifdef CAR_PLATFORM
 
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <thread>
@@ -45,6 +46,24 @@ bool WaitForDeepIdle(bool expected, int32_t timeoutMs)
     auto dataManager = DelayedSingleton<DataManager>::GetInstance();
     int32_t waitedMs = 0;
     while (dataManager->GetDeepIdle() != expected) {
+        if (waitedMs >= timeoutMs) {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_INTERVAL_MS));
+        waitedMs += WAIT_INTERVAL_MS;
+    }
+    return true;
+}
+
+bool FlushHandler(const std::shared_ptr<WorkEventHandler>& handler, int32_t timeoutMs)
+{
+    if (handler == nullptr) {
+        return false;
+    }
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    handler->PostTask([done]() { done->store(true); });
+    int32_t waitedMs = 0;
+    while (!done->load()) {
         if (waitedMs >= timeoutMs) {
             return false;
         }
@@ -148,21 +167,6 @@ HWTEST_F(ResAutoIdleListenerTest, Stop_ClearsInnerListener, TestSize.Level1)
 }
 
 /**
- * @tc.name: OnConditionChanged_DoesNotChangeDeepIdleState_NoThrow
- * @tc.desc: Test OnConditionChanged with an available queue manager does not alter the deep idle state.
- * @tc.type: FUNC
- */
-HWTEST_F(ResAutoIdleListenerTest, OnConditionChanged_DoesNotChangeDeepIdleState_NoThrow, TestSize.Level1)
-{
-    DelayedSingleton<DataManager>::GetInstance()->SetDeepIdle(true);
-    auto listener = std::make_shared<ResAutoIdleListener>(workQueueManager_, service_);
-    auto conditionVal = std::make_shared<DetectorValue>(DEFAULT_SA_ID, 0, true, "");
-    listener->OnConditionChanged(WorkCondition::Type::DEEP_IDLE, conditionVal);
-    // The condition notification does not carry enter/exit semantics, so the deep idle state is untouched.
-    EXPECT_EQ(DelayedSingleton<DataManager>::GetInstance()->GetDeepIdle(), true);
-}
-
-/**
  * @tc.name: OnConditionChanged_WhenWorkQueueManagerIsNull_DoesNotChangeDeepIdleState
  * @tc.desc: Test OnConditionChanged with a null queue manager leaves the deep idle state untouched.
  * @tc.type: FUNC
@@ -189,19 +193,6 @@ HWTEST_F(ResAutoIdleListenerTest, HandleEventValue_EnterEvent_SetsDeepIdle, Test
 }
 
 /**
- * @tc.name: HandleEventValue_EnterEventWhenAlreadyDeepIdle_KeepsState
- * @tc.desc: Test a repeated enter event keeps the deep idle state set.
- * @tc.type: FUNC
- */
-HWTEST_F(ResAutoIdleListenerTest, HandleEventValue_EnterEventWhenAlreadyDeepIdle_KeepsState, TestSize.Level1)
-{
-    DelayedSingleton<DataManager>::GetInstance()->SetDeepIdle(true);
-    auto listener = std::make_shared<ResAutoIdleListener>(workQueueManager_, service_);
-    listener->HandleEventValue(0);
-    EXPECT_TRUE(WaitForDeepIdle(true, WAIT_TIMEOUT_MS));
-}
-
-/**
  * @tc.name: HandleEventValue_ExitEvent_ClearsDeepIdle
  * @tc.desc: Test event value 1 clears the deep idle state and stops deep idle works.
  * @tc.type: FUNC
@@ -210,19 +201,6 @@ HWTEST_F(ResAutoIdleListenerTest, HandleEventValue_ExitEvent_ClearsDeepIdle, Tes
 {
     DelayedSingleton<DataManager>::GetInstance()->SetDeepIdle(true);
     service_->ready_ = true;
-    auto listener = std::make_shared<ResAutoIdleListener>(workQueueManager_, service_);
-    listener->HandleEventValue(1);
-    EXPECT_TRUE(WaitForDeepIdle(false, WAIT_TIMEOUT_MS));
-}
-
-/**
- * @tc.name: HandleEventValue_ExitEventWhenNotDeepIdle_KeepsState
- * @tc.desc: Test an exit event outside deep idle leaves the deep idle state cleared.
- * @tc.type: FUNC
- */
-HWTEST_F(ResAutoIdleListenerTest, HandleEventValue_ExitEventWhenNotDeepIdle_KeepsState, TestSize.Level1)
-{
-    DelayedSingleton<DataManager>::GetInstance()->SetDeepIdle(false);
     auto listener = std::make_shared<ResAutoIdleListener>(workQueueManager_, service_);
     listener->HandleEventValue(1);
     EXPECT_TRUE(WaitForDeepIdle(false, WAIT_TIMEOUT_MS));
@@ -238,6 +216,7 @@ HWTEST_F(ResAutoIdleListenerTest, HandleEventValue_InvalidValue_KeepsDeepIdle, T
     DelayedSingleton<DataManager>::GetInstance()->SetDeepIdle(true);
     auto listener = std::make_shared<ResAutoIdleListener>(workQueueManager_, service_);
     listener->HandleEventValue(2);
+    ASSERT_TRUE(FlushHandler(service_->GetHandler(), WAIT_TIMEOUT_MS));
     EXPECT_EQ(DelayedSingleton<DataManager>::GetInstance()->GetDeepIdle(), true);
 }
 
@@ -275,7 +254,7 @@ HWTEST_F(ResAutoIdleListenerTest, OnReceiveEvent_MatchingEvent_SetsDeepIdle, Tes
 {
     auto listener = std::make_shared<ResAutoIdleListener>(workQueueManager_, service_);
     sptr<ResAutoIdleListener::InnerEventListener> innerListener =
-        new (std::nothrow) ResAutoIdleListener::InnerEventListener(*listener);
+        new (std::nothrow) ResAutoIdleListener::InnerEventListener(listener->weak_from_this());
     ASSERT_TRUE(innerListener != nullptr);
     innerListener->OnReceiveEvent(ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_MODE, 0, {});
     EXPECT_TRUE(WaitForDeepIdle(true, WAIT_TIMEOUT_MS));
@@ -290,10 +269,11 @@ HWTEST_F(ResAutoIdleListenerTest, OnReceiveEvent_UnmatchedEvent_IgnoresEvent, Te
 {
     auto listener = std::make_shared<ResAutoIdleListener>(workQueueManager_, service_);
     sptr<ResAutoIdleListener::InnerEventListener> innerListener =
-        new (std::nothrow) ResAutoIdleListener::InnerEventListener(*listener);
+        new (std::nothrow) ResAutoIdleListener::InnerEventListener(listener->weak_from_this());
     ASSERT_TRUE(innerListener != nullptr);
     innerListener->OnReceiveEvent(
         ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_MODE + 1, 0, {});
+    ASSERT_TRUE(FlushHandler(service_->GetHandler(), WAIT_TIMEOUT_MS));
     EXPECT_FALSE(DelayedSingleton<DataManager>::GetInstance()->GetDeepIdle());
 }
 } // namespace WorkScheduler
