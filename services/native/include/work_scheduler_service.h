@@ -317,7 +317,7 @@ public:
      * @param workInfo work info.
      * @param duration work duration.
      */
-    void ReportDeepIdleWorkStop(const std::shared_ptr<WorkInfo>& workInfo, uint64_t duration);
+    void ReportDeepIdleWorkStop(const std::shared_ptr<WorkInfo>& workInfo);
 #endif
     /**
      * @brief load SA.

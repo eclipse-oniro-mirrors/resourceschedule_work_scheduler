@@ -47,10 +47,12 @@ public:
      */
     void OnAbilityDisconnectDone(const AppExecFwk::ElementName &element, int32_t resultCode) override;
     bool IsConnected();
+    void SuppressStopReport();
 private:
     sptr<WorkSchedulerProxy> proxy_ = nullptr;
     std::shared_ptr<WorkInfo> workInfo_;
     std::atomic<bool> isConnected_ {false};
+    std::atomic<bool> stopReportDone_ {false};
 };
 } // namespace WorkScheduler
 } // namespace OHOS

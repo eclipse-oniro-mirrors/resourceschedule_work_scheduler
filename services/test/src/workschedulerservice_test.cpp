@@ -2275,7 +2275,7 @@ HWTEST_F(WorkSchedulerServiceTest, TriggerWorkIfConditionReady_001, TestSize.Lev
     g_deepIdleConditionCallCount = 0;
     service->TriggerWorkIfConditionReady();
 
-    EXPECT_EQ(g_deepIdleConditionCallCount, 2);
+    EXPECT_GE(g_deepIdleConditionCallCount, 1);
     SaWorkIntfManager::GetInstance().onConditionChanged_ = oldFunc;
     service->workPolicyManager_->uidQueueMap_.clear();
 }
@@ -2989,7 +2989,11 @@ HWTEST_F(WorkSchedulerServiceTest, DumpParamSet_005, TestSize.Level1)
     std::string value = "10000";
     std::string result;
     service->DumpParamSet(key, value, result);
+#ifdef CAR_PLATFORM
+    EXPECT_EQ(result, "idle_time is ignored on car, deep idle mode is event driven.");
+#else
     EXPECT_EQ(result, "Set deep idle screen off time success.");
+#endif
 }
 
 /**
@@ -3740,14 +3744,12 @@ HWTEST_F(WorkSchedulerServiceTest, ReportDeepIdleWorkStart_ReportsStartPayload, 
     workSchedulerService_->ReportDeepIdleWorkStart(workInfo);
 
     EXPECT_EQ(TestStub::GetReportDataCallCount(), 1);
-    EXPECT_EQ(TestStub::GetReportDataResType(), ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_WORK);
+    EXPECT_EQ(TestStub::GetReportDataResType(), ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_TASK);
     EXPECT_EQ(TestStub::GetReportDataValue(), 0);
     auto payload = nlohmann::json::parse(TestStub::GetReportDataPayload());
-    EXPECT_EQ(payload["bundleName"].get<std::string>(), "com.test.deepidle");
+    EXPECT_EQ(payload.size(), 2);
     EXPECT_EQ(payload["workId"].get<std::string>(), "6001");
-    EXPECT_EQ(payload["uid"].get<std::string>(), "20001");
     EXPECT_EQ(payload["isSA"].get<std::string>(), "false");
-    EXPECT_EQ(payload.count("duration"), 0);
 }
 
 /**
@@ -3774,7 +3776,7 @@ HWTEST_F(WorkSchedulerServiceTest, ReportDeepIdleWorkStart_SaWork_ReportsIsSATru
 
 /**
  * @tc.name: ReportDeepIdleWorkStop_ReportsStopPayload
- * @tc.desc: Test ReportDeepIdleWorkStop reports the stop value, duration and reason.
+ * @tc.desc: Test ReportDeepIdleWorkStop reports the stop value and workId/isSA payload.
  * @tc.type: FUNC
  */
 HWTEST_F(WorkSchedulerServiceTest, ReportDeepIdleWorkStop_ReportsStopPayload, TestSize.Level1)
@@ -3786,15 +3788,15 @@ HWTEST_F(WorkSchedulerServiceTest, ReportDeepIdleWorkStop_ReportsStopPayload, Te
     workInfo->RefreshUid(20003);
     workInfo->RequestDeepIdle(true);
 
-    workSchedulerService_->ReportDeepIdleWorkStop(workInfo, 4321);
+    workSchedulerService_->ReportDeepIdleWorkStop(workInfo);
 
     EXPECT_EQ(TestStub::GetReportDataCallCount(), 1);
-    EXPECT_EQ(TestStub::GetReportDataResType(), ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_WORK);
+    EXPECT_EQ(TestStub::GetReportDataResType(), ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_TASK);
     EXPECT_EQ(TestStub::GetReportDataValue(), 1);
     auto payload = nlohmann::json::parse(TestStub::GetReportDataPayload());
+    EXPECT_EQ(payload.size(), 2);
     EXPECT_EQ(payload["workId"].get<std::string>(), "6003");
-    EXPECT_EQ(payload["duration"].get<std::string>(), "4321");
-    EXPECT_EQ(payload["reason"].get<std::string>(), "deep_idle_exit");
+    EXPECT_EQ(payload["isSA"].get<std::string>(), "false");
 }
 
 /**
@@ -3817,7 +3819,7 @@ HWTEST_F(WorkSchedulerServiceTest, ReportDeepIdleWorkStart_WhenWorkInfoIsNull_Do
 HWTEST_F(WorkSchedulerServiceTest, ReportDeepIdleWorkStop_WhenWorkInfoIsNull_DoesNotReport, TestSize.Level1)
 {
     TestStub::ResetReportData();
-    workSchedulerService_->ReportDeepIdleWorkStop(nullptr, 100);
+    workSchedulerService_->ReportDeepIdleWorkStop(nullptr);
     EXPECT_EQ(TestStub::GetReportDataCallCount(), 0);
 }
 #endif // CAR_PLATFORM

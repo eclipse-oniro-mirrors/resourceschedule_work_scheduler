@@ -15,6 +15,9 @@
 #ifndef RES_AUTO_IDLE_LISTENER_H
 #define RES_AUTO_IDLE_LISTENER_H
 #ifdef CAR_PLATFORM
+#include <memory>
+#include <algorithm>
+#include <memory>
 
 #include <memory>
 #include <string>
@@ -42,12 +45,12 @@ public:
 private:
     class InnerEventListener : public ResourceSchedule::ResSchedEventListener {
     public:
-        explicit InnerEventListener(ResAutoIdleListener &outer) : outer_(outer) {}
+        explicit InnerEventListener(std::weak_ptr<ResAutoIdleListener> outer) : outer_(std::move(outer)) {}
         void OnReceiveEvent(uint32_t eventType, uint32_t eventValue,
             std::unordered_map<std::string, std::string> extInfo) override;
 
     private:
-        ResAutoIdleListener &outer_;
+        std::weak_ptr<ResAutoIdleListener> outer_;
     };
 
     void HandleEventValue(uint32_t eventValue);

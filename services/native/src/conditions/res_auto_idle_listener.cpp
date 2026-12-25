@@ -41,14 +41,14 @@ bool ResAutoIdleListener::Start()
         WS_HILOGI("ResAutoIdleListener already registered");
         return true;
     }
-    sptr<InnerEventListener> listener = new (std::nothrow) InnerEventListener(*this);
+    sptr<InnerEventListener> listener = new (std::nothrow) InnerEventListener(weak_from_this());
     if (listener == nullptr) {
         WS_HILOGE("create inner listener failed");
         return false;
     }
     innerListener_ = listener;
     ResourceSchedule::ResSchedClient::GetInstance().RegisterEventListener(innerListener_,
-        ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_WORK);
+        ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_MODE);
     WS_HILOGI("ResAutoIdleListener start");
     return true;
 }
@@ -59,7 +59,7 @@ bool ResAutoIdleListener::Stop()
         return true;
     }
     ResourceSchedule::ResSchedClient::GetInstance().UnRegisterEventListener(innerListener_,
-        ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_WORK);
+        ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_MODE);
     innerListener_ = nullptr;
     WS_HILOGI("ResAutoIdleListener stop");
     return true;
@@ -78,10 +78,15 @@ void ResAutoIdleListener::OnConditionChanged(WorkCondition::Type conditionType,
 void ResAutoIdleListener::InnerEventListener::OnReceiveEvent(uint32_t eventType, uint32_t eventValue,
     std::unordered_map<std::string, std::string> extInfo)
 {
-    if (eventType != ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_WORK) {
+    if (eventType != ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_MODE) {
         return;
     }
-    outer_.HandleEventValue(eventValue);
+    auto outer = outer_.lock();
+    if (outer == nullptr) {
+        WS_HILOGW("ResAutoIdleListener has been destroyed");
+        return;
+    }
+    outer->HandleEventValue(eventValue);
 }
 
 void ResAutoIdleListener::HandleEventValue(uint32_t eventValue)
@@ -96,7 +101,8 @@ void ResAutoIdleListener::HandleEventValue(uint32_t eventValue)
         WS_HILOGE("handler is nullptr");
         return;
     }
-    if (eventValue != 0 && eventValue != 1) {
+    if (eventValue != ResourceSchedule::ResType::DeepIdleModeEventStatus::DEEP_IDLE_MODE_ENTER &&
+        eventValue != ResourceSchedule::ResType::DeepIdleModeEventStatus::DEEP_IDLE_MODE_EXIT) {
         WS_HILOGW("invalid eventValue:%{public}u", eventValue);
         return;
     }
@@ -107,7 +113,7 @@ void ResAutoIdleListener::HandleEventValue(uint32_t eventValue)
             return;
         }
         auto dataManager = DelayedSingleton<DataManager>::GetInstance();
-        if (eventValue == 0) {
+        if (eventValue == ResourceSchedule::ResType::DeepIdleModeEventStatus::DEEP_IDLE_MODE_ENTER) {
             if (!dataManager->GetDeepIdle()) {
                 dataManager->SetDeepIdle(true);
                 service->HandleDeepIdleMsg(DEFAULT_SA_ID);

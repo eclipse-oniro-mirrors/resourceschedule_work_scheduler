@@ -152,13 +152,23 @@ HWTEST_F(WorkSchedulerConnectionTest, OnAbilityConnectDone_DeepIdleWork_ReportsS
     conn->OnAbilityConnectDone(element, remoteObject, 0);
 
     EXPECT_EQ(TestStub::GetReportDataCallCount(), 1);
-    EXPECT_EQ(TestStub::GetReportDataResType(), ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_WORK);
+    EXPECT_EQ(TestStub::GetReportDataResType(), ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_TASK);
     EXPECT_EQ(TestStub::GetReportDataValue(), 0);
     auto payload = nlohmann::json::parse(TestStub::GetReportDataPayload());
-    EXPECT_EQ(payload["bundleName"].get<std::string>(), "com.test.deepidle");
+    EXPECT_EQ(payload.size(), 2);
     EXPECT_EQ(payload["workId"].get<std::string>(), "9527");
-    EXPECT_EQ(payload["uid"].get<std::string>(), "29527");
+    EXPECT_EQ(payload["isSA"].get<std::string>(), "false");
     EXPECT_TRUE(conn->IsConnected());
+
+    TestStub::ResetReportData();
+    conn->OnAbilityDisconnectDone(element, 0);
+    EXPECT_EQ(TestStub::GetReportDataCallCount(), 1);
+    EXPECT_EQ(TestStub::GetReportDataResType(), ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_TASK);
+    EXPECT_EQ(TestStub::GetReportDataValue(), 1);
+    auto stopPayload = nlohmann::json::parse(TestStub::GetReportDataPayload());
+    EXPECT_EQ(stopPayload.size(), 2);
+    EXPECT_EQ(stopPayload["workId"].get<std::string>(), "9527");
+    EXPECT_EQ(stopPayload["isSA"].get<std::string>(), "false");
 }
 #endif // CAR_PLATFORM
 }

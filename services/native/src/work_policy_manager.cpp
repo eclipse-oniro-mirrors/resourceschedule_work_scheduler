@@ -484,6 +484,12 @@ void WorkPolicyManager::RealStartSA(std::shared_ptr<WorkStatus> topWork)
     if (ret) {
         WS_HILOGI("startSA %{public}d workId:%{public}s success",
             topWork->workInfo_->GetSaId(), topWork->workId_.c_str());
+#ifdef CAR_PLATFORM
+        if (topWork->workInfo_ != nullptr &&
+            topWork->workInfo_->GetDeepIdle() == WorkCondition::DeepIdle::DEEP_IDLE_IN) {
+            wss->ReportDeepIdleWorkStart(topWork->workInfo_);
+        }
+#endif
         topWork->UpdateUidLastTimeMap();
         if (!topWork->IsRepeating()) {
             topWork->MarkStatus(WorkStatus::Status::REMOVED);
@@ -540,6 +546,13 @@ void WorkPolicyManager::UpdateWatchdogTime(const std::shared_ptr<WorkSchedulerSe
         SetWatchdogTime(WATCHDOG_TIME);
         return;
     }
+#ifdef CAR_PLATFORM
+    if (topWork->workInfo_->GetDeepIdle() == WorkCondition::DeepIdle::DEEP_IDLE_IN) {
+        WS_HILOGD("car deep idle work, update watchdog time:%{public}d", WATCHDOG_TIME);
+        SetWatchdogTime(WATCHDOG_TIME);
+        return;
+    }
+#endif
     if (topWork->workInfo_->GetDeepIdle() == WorkCondition::DeepIdle::DEEP_IDLE_IN
         && topWork->workInfo_->GetChargerType() != WorkCondition::Charger::CHARGING_UNKNOWN
         && topWork->workInfo_->GetChargerType() != WorkCondition::Charger::CHARGING_UNPLUGGED) {
@@ -1093,20 +1106,13 @@ void WorkPolicyManager::CleanOrphanWork(std::shared_ptr<WorkStatus> workStatus)
         WS_HILOGE("CleanOrphanWork: workStatus is null");
         return;
     }
+    auto wss = wss_.lock();
+    if (wss == nullptr) {
+        WS_HILOGE("wss_ lock failed");
+        return;
+    }
     WS_HILOGI("CleanOrphanWork workId:%{public}s", workStatus->workId_.c_str());
-    if (workConnManager_) {
-        workConnManager_->RemoveConnInfo(workStatus->workId_);
-    }
-    workStatus->StopHighPerfTimer(GetAllRunningWorkStatus());
-    if (!workStatus->IsRepeating()) {
-        workStatus->MarkStatus(WorkStatus::Status::REMOVED);
-        RemoveFromUidQueue(workStatus, workStatus->uid_);
-        RemoveFromReadyQueue(workStatus);
-    } else {
-        workStatus->ResetRunningFields();
-        workStatus->MarkStatus(WorkStatus::Status::WAIT_CONDITION);
-    }
-    RemoveWatchDog(workStatus);
+    wss->WatchdogTimeOut(workStatus);
 }
 
 void WorkPolicyManager::RevertToConditionReady(std::shared_ptr<WorkStatus> topWork)

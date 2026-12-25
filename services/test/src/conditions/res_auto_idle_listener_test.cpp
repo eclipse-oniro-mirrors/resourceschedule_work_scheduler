@@ -277,7 +277,7 @@ HWTEST_F(ResAutoIdleListenerTest, OnReceiveEvent_MatchingEvent_SetsDeepIdle, Tes
     sptr<ResAutoIdleListener::InnerEventListener> innerListener =
         new (std::nothrow) ResAutoIdleListener::InnerEventListener(*listener);
     ASSERT_TRUE(innerListener != nullptr);
-    innerListener->OnReceiveEvent(ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_WORK, 0, {});
+    innerListener->OnReceiveEvent(ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_MODE, 0, {});
     EXPECT_TRUE(WaitForDeepIdle(true, WAIT_TIMEOUT_MS));
 }
 
@@ -293,7 +293,7 @@ HWTEST_F(ResAutoIdleListenerTest, OnReceiveEvent_UnmatchedEvent_IgnoresEvent, Te
         new (std::nothrow) ResAutoIdleListener::InnerEventListener(*listener);
     ASSERT_TRUE(innerListener != nullptr);
     innerListener->OnReceiveEvent(
-        ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_WORK + 1, 0, {});
+        ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_MODE + 1, 0, {});
     EXPECT_FALSE(DelayedSingleton<DataManager>::GetInstance()->GetDeepIdle());
 }
 } // namespace WorkScheduler

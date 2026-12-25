@@ -539,5 +539,15 @@ void BaseWorkInfo::ParseTimeFromJson(const nlohmann::json &value)
     }
 }
 
+void BaseWorkInfo::ClearDeepIdleExtraConditions()
+{
+    if (GetDeepIdle() != WorkCondition::DeepIdle::DEEP_IDLE_IN) {
+        return;
+    }
+    conditionMap_.erase(WorkCondition::Type::CHARGER);
+    conditionMap_.erase(WorkCondition::Type::BATTERY_LEVEL);
+    conditionMap_.erase(WorkCondition::Type::BATTERY_STATUS);
+    deepIdleTime_ = 0;
+}
 } // namespace WorkScheduler
 } // namespace OHOS

@@ -39,6 +39,8 @@
 #ifdef CAR_PLATFORM
 #include "conditions/res_auto_idle_listener.h"
 #include "res_type.h"
+#define DEFUALT_SA_ID 100
+#define ILLEGAL_EVENT_VALUE 2
 #endif
 
 void OHOS::RefBase::DecStrongRef(void const* obj) {}
@@ -387,20 +389,20 @@ namespace WorkScheduler {
         extInfo["workId"] = "10000";
         if (innerListener != nullptr) {
             innerListener->OnReceiveEvent(
-                ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_WORK, 0, extInfo);
+                ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_MODE, 0, extInfo);
             innerListener->OnReceiveEvent(
-                ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_WORK, 1, extInfo);
+                ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_MODE, 1, extInfo);
             innerListener->OnReceiveEvent(
-                ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_WORK,
-                WorkCondition::DeepIdle::DEEP_IDLE_UNKNOWN, extInfo);
+                ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_MODE,
+                ILLEGAL_EVENT_VALUE, extInfo);
             innerListener->OnReceiveEvent(
-                ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_WORK + 1, 0, extInfo);
+                ResourceSchedule::ResType::EventType::EVENT_TYPE_DEEP_IDLE_MODE + 1, 0, extInfo);
         }
         resAutoIdleListener->OnConditionChanged(WorkCondition::Type::DEEP_IDLE,
             std::make_shared<DetectorValue>(0, 0, true, std::string()));
         resAutoIdleListener->HandleEventValue(0);
         resAutoIdleListener->HandleEventValue(1);
-        resAutoIdleListener->HandleEventValue(WorkCondition::DeepIdle::DEEP_IDLE_UNKNOWN);
+        resAutoIdleListener->HandleEventValue(ILLEGAL_EVENT_VALUE);
         resAutoIdleListener->Stop();
     }
 
@@ -410,14 +412,14 @@ namespace WorkScheduler {
         workInfo.RequestDeepIdle(true);
         auto deepIdleWorkInfo = std::make_shared<WorkInfo>(workInfo);
         workSchedulerService_->ReportDeepIdleWorkStart(deepIdleWorkInfo);
-        workSchedulerService_->ReportDeepIdleWorkStop(deepIdleWorkInfo, deepIdleWorkInfo->GetTimeInterval());
+        workSchedulerService_->ReportDeepIdleWorkStop(deepIdleWorkInfo);
 
-        deepIdleWorkInfo->saId_ = deepIdleWorkInfo->GetUid();
+        deepIdleWorkInfo->saId_ = DEFUALT_SA_ID;
         workSchedulerService_->ReportDeepIdleWorkStart(deepIdleWorkInfo);
-        workSchedulerService_->ReportDeepIdleWorkStop(deepIdleWorkInfo, 0);
+        workSchedulerService_->ReportDeepIdleWorkStop(deepIdleWorkInfo);
 
         workSchedulerService_->ReportDeepIdleWorkStart(nullptr);
-        workSchedulerService_->ReportDeepIdleWorkStop(nullptr, 0);
+        workSchedulerService_->ReportDeepIdleWorkStop(nullptr);
     }
 #endif
 
@@ -514,9 +516,7 @@ namespace WorkScheduler {
 
         workSchedulerService_->OnStart();
         workSchedulerService_->InitWorkSchedPluginMgr();
-        if (!workSchedulerService_->ready_) {
-            workSchedulerService_->ready_ = true;
-        }
+        workSchedulerService_->ready_ = true;
         if (workSchedulerService_->workQueueManager_ == nullptr) {
             return false;
         }

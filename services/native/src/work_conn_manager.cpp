@@ -75,6 +75,7 @@ bool WorkConnManager::StartWork(shared_ptr<WorkStatus> workStatus)
         WorkSchedUtil::HiSysEventException(EventErrorCode::CONNECT_ABILITY, "connect info has existed, connect failed");
         RemoveConnInfo(workStatus->workId_);
         if (conn->IsConnected()) {
+            conn->SuppressStopReport();
             conn->StopWork();
             DisConnect(conn);
         }
@@ -165,14 +166,6 @@ bool WorkConnManager::StopWork(shared_ptr<WorkStatus> workStatus, bool isTimeOut
         DevStandbyMgr::StandbyServiceClient::GetInstance().ReportWorkSchedulerStatus(false,
             workStatus->uid_, workStatus->bundleName_);
 #endif // DEVICE_STANDBY_ENABLE
-#ifdef CAR_PLATFORM
-        // 闲时应用任务停止即上报，不要求 start
-        if (workStatus->workInfo_ != nullptr &&
-            workStatus->workInfo_->GetDeepIdle() == WorkCondition::DeepIdle::DEEP_IDLE_IN) {
-            DelayedSingleton<WorkSchedulerService>::GetInstance()->ReportDeepIdleWorkStop(
-                workStatus->workInfo_, workStatus->GetDuration());
-        }
-#endif
     }
     return true;
 }

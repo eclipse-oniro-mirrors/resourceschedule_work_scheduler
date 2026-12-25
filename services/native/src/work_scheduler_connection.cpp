@@ -88,12 +88,23 @@ void WorkSchedulerConnection::OnAbilityDisconnectDone(const AppExecFwk::ElementN
         return;
     }
     std::string workId = WorkStatus::MakeWorkId(workInfo_->GetWorkId(), workInfo_->GetUid());
+#ifdef CAR_PLATFORM
+    if (workInfo_->GetDeepIdle() == WorkCondition::DeepIdle::DEEP_IDLE_IN &&
+        !stopReportDone_.exchange(true)) {
+        service->ReportDeepIdleWorkStop(workInfo_);
+    }
+#endif
     service->StopCloudConfigWork(workId, workInfo_);
 }
 
 bool WorkSchedulerConnection::IsConnected()
 {
     return isConnected_.load();
+}
+
+void WorkSchedulerConnection::SuppressStopReport()
+{
+    stopReportDone_.store(true);
 }
 }  // namespace WorkScheduler
 }  // namespace OHOS
