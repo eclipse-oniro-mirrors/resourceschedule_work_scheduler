@@ -16,10 +16,10 @@
 #ifndef FOUNDATION_RESOURCESCHEDULE_WORKSCHEDULER_PLUGIN_INCLUDE_WORK_SCHED_PLUGIN_MGR_H
 #define FOUNDATION_RESOURCESCHEDULE_WORKSCHEDULER_PLUGIN_INCLUDE_WORK_SCHED_PLUGIN_MGR_H
 
+#include "ffrt.h"
 #include "res_data.h"
 #include "single_instance.h"
 #include "plugin.h"
-#include "ffrt.h"
 
 namespace OHOS {
 namespace WorkScheduler {

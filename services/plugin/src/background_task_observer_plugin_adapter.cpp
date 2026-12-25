@@ -112,7 +112,7 @@ void BackgroundTaskObserverPluginAdapter::Init()
 
 void BackgroundTaskObserverPluginAdapter::UnInit()
 {
-    std::atomic_store(&backgroundStateObserver_, std::shared_ptr<WorkScheduler::SchedulerBgTaskSubscriber>{nullptr});
+    std::atomic_store(&backgroundStateObserver_, std::shared_ptr<WorkScheduler::SchedulerBgTaskSubscriber>(nullptr));
     WS_HILOGD("BackgroundTaskObserverPluginAdapter uninit");
 }
 }  // namespace WorkScheduler
