@@ -485,8 +485,7 @@ void WorkPolicyManager::RealStartSA(std::shared_ptr<WorkStatus> topWork)
         WS_HILOGI("startSA %{public}d workId:%{public}s success",
             topWork->workInfo_->GetSaId(), topWork->workId_.c_str());
 #ifdef CAR_PLATFORM
-        if (topWork->workInfo_ != nullptr &&
-            topWork->workInfo_->GetDeepIdle() == WorkCondition::DeepIdle::DEEP_IDLE_IN) {
+        if (topWork->workInfo_->GetDeepIdle() == WorkCondition::DeepIdle::DEEP_IDLE_IN) {
             wss->ReportDeepIdleWorkStart(topWork->workInfo_);
         }
 #endif
