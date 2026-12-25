@@ -414,7 +414,7 @@ namespace WorkScheduler {
         workSchedulerService_->ReportDeepIdleWorkStart(deepIdleWorkInfo);
         workSchedulerService_->ReportDeepIdleWorkStop(deepIdleWorkInfo);
 
-        deepIdleWorkInfo->saId_ = DEFUALT_SA_ID;
+        deepIdleWorkInfo->saId_ = DEFAULT_SA_ID;
         workSchedulerService_->ReportDeepIdleWorkStart(deepIdleWorkInfo);
         workSchedulerService_->ReportDeepIdleWorkStop(deepIdleWorkInfo);
 
