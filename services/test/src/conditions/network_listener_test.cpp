@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -103,7 +103,7 @@ void NetworkListenerTest::SetUpTestCase()
     EventFwk::MatchingSkills skill;
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_CONNECTIVITY_CHANGE);
     EventFwk::CommonEventSubscribeInfo info(skill);
-    subscriber_ = std::make_shared<NetworkEventSubscriber>(info, *testListener_);
+    subscriber_ = std::make_shared<NetworkEventSubscriber>(info, testListener_);
 }
 
 void NetworkListenerTest::TearDownTestCase()

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -39,7 +39,7 @@ const int32_t BEARER_WIFI_AWARE = 5;
 const int64_t NETWORK_EVENT_DELAY_MS = 500;
 
 NetworkEventSubscriber::NetworkEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
-    NetworkListener &listener) : CommonEventSubscriber(subscribeInfo), listener_(listener) {}
+    std::weak_ptr<NetworkListener> listener) : CommonEventSubscriber(subscribeInfo), listener_(listener) {}
 
 void NetworkEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &data)
 {
@@ -48,7 +48,12 @@ void NetworkEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &dat
     if (action != EventFwk::CommonEventSupport::COMMON_EVENT_CONNECTIVITY_CHANGE) {
         return;
     }
-    auto eventHandler = listener_.GetHandler();
+    auto listener = listener_.lock();
+    if (listener == nullptr) {
+        WS_HILOGE("listener is nullptr");
+        return;
+    }
+    auto eventHandler = listener->GetHandler();
     if (!eventHandler) {
         WS_HILOGE("event handler is null");
         return;
@@ -69,6 +74,11 @@ void NetworkEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &dat
 
 void NetworkEventSubscriber::HandleNetworkEvent(int32_t code, int32_t netType)
 {
+    auto listener = listener_.lock();
+    if (listener == nullptr) {
+        WS_HILOGE("listener is nullptr");
+        return;
+    }
 #ifdef COMMUNICATION_NETMANAGER_BASE_ENABLE
     if (code == NetManagerStandard::NetConnState::NET_CONN_STATE_CONNECTED) {
         if (netType == DEFAULT_VALUE) {
@@ -94,16 +104,16 @@ void NetworkEventSubscriber::HandleNetworkEvent(int32_t code, int32_t netType)
             default:
                 break;
         }
-        listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
+        listener->OnConditionChanged(WorkCondition::Type::NETWORK,
             std::make_shared<DetectorValue>(networkType, 0, 0, std::string()));
     } else {
         if (!IsNetworkOK()) {
-            listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
+            listener->OnConditionChanged(WorkCondition::Type::NETWORK,
                 std::make_shared<DetectorValue>(WorkCondition::NETWORK_UNKNOWN, 0, 0, std::string()));
         }
     }
 #else
-    listener_.OnConditionChanged(WorkCondition::Type::NETWORK,
+    listener->OnConditionChanged(WorkCondition::Type::NETWORK,
         std::make_shared<DetectorValue>(WorkCondition::NETWORK_UNKNOWN, 0, 0, std::string()));
 #endif
 }
@@ -128,7 +138,7 @@ bool NetworkEventSubscriber::IsNetworkOK()
     return false;
 }
 
-std::shared_ptr<EventFwk::CommonEventSubscriber> CreateNetworkEventSubscriber(NetworkListener &listener)
+std::shared_ptr<EventFwk::CommonEventSubscriber> CreateNetworkEventSubscriber(std::weak_ptr<NetworkListener> listener)
 {
     EventFwk::MatchingSkills skill = EventFwk::MatchingSkills();
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_CONNECTIVITY_CHANGE);
@@ -159,7 +169,7 @@ bool NetworkListener::Start()
         return true;
     }
     WS_HILOGI("NetworkListener start");
-    this->commonEventSubscriber = CreateNetworkEventSubscriber(*this);
+    this->commonEventSubscriber = CreateNetworkEventSubscriber(weak_from_this());
     return EventFwk::CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);
 }
 

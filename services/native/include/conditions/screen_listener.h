@@ -19,6 +19,7 @@
 #include <memory>
 
 #include "common_event_subscriber.h"
+#include "ffrt.h"
 #include "icondition_listener.h"
 #include "work_queue_manager.h"
 #include "work_scheduler_service.h"
@@ -75,12 +76,14 @@ private:
     std::shared_ptr<WorkQueueManager> workQueueManager_;
     std::shared_ptr<EventFwk::CommonEventSubscriber> commonEventSubscriber = nullptr;
     std::map<int32_t, SaTimerInfo> saIdTimeInfoMap_ {};
+    ffrt::mutex screenMutex_;
 };
 
 class ScreenEventSubscriber : public EventFwk::CommonEventSubscriber,
                               public std::enable_shared_from_this<ScreenEventSubscriber> {
 public:
-    ScreenEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo, ScreenListener &listener);
+    ScreenEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
+        std::weak_ptr<ScreenListener> listener);
     ~ScreenEventSubscriber() override = default;
     /**
      * @brief The OnReceiveEvent callback.
@@ -89,7 +92,7 @@ public:
      */
     void OnReceiveEvent(const EventFwk::CommonEventData &data) override;
 private:
-    ScreenListener &listener_;
+    std::weak_ptr<ScreenListener> listener_;
 };
 } // namespace WorkScheduler
 } // namespace OHOS

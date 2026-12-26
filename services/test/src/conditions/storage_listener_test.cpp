@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024-2024 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -80,7 +80,7 @@ void StorageListenerTest::SetUpTestCase()
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_DEVICE_STORAGE_LOW);
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_DEVICE_STORAGE_OK);
     EventFwk::CommonEventSubscribeInfo info(skill);
-    subscriber_ = std::make_shared<StorageEventSubscriber>(info, *testListener_);
+    subscriber_ = std::make_shared<StorageEventSubscriber>(info, testListener_);
 }
 
 static EventFwk::CommonEventData BuildStorageEvent(const std::string &action)

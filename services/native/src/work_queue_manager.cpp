@@ -298,6 +298,7 @@ void WorkQueueManager::Dump(string& result)
 
 void WorkQueueManager::SetTimeCycle(uint32_t time)
 {
+    std::lock_guard<ffrt::mutex> lock(mutex_);
     timeCycle_ = time;
     auto timerListener = listenerMap_.find(WorkCondition::Type::TIMER);
     if (timerListener != listenerMap_.end()) {

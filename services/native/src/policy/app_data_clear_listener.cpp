@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -29,10 +29,16 @@ namespace WorkScheduler {
 static const std::string UID_PARAM = "uid";
 
 AppDataClearSubscriber::AppDataClearSubscriber(const CommonEventSubscribeInfo &subscribeInfo,
-    AppDataClearListener &listener) : CommonEventSubscriber(subscribeInfo), listener_(listener) {}
+    std::weak_ptr<AppDataClearListener> listener)
+    : CommonEventSubscriber(subscribeInfo), listener_(listener) {}
 
 void AppDataClearSubscriber::OnReceiveEvent(const CommonEventData &data)
 {
+    auto listener = listener_.lock();
+    if (listener == nullptr) {
+        WS_HILOGE("listener is nullptr");
+        return;
+    }
     const string action = data.GetWant().GetAction();
     string bundle = data.GetWant().GetBundle();
     int32_t uid = data.GetWant().GetIntParam(UID_PARAM, -1);
@@ -40,21 +46,22 @@ void AppDataClearSubscriber::OnReceiveEvent(const CommonEventData &data)
         action.c_str(), bundle.c_str(), uid);
     auto detectorVal = make_shared<DetectorValue>(uid, 0, 0, bundle);
     if (action == CommonEventSupport::COMMON_EVENT_PACKAGE_DATA_CLEARED) {
-        listener_.OnPolicyChanged(PolicyType::APP_DATA_CLEAR, detectorVal);
+        listener->OnPolicyChanged(PolicyType::APP_DATA_CLEAR, detectorVal);
     } else if (action == CommonEventSupport::COMMON_EVENT_PACKAGE_REMOVED) {
-        listener_.OnPolicyChanged(PolicyType::APP_REMOVED, detectorVal);
+        listener->OnPolicyChanged(PolicyType::APP_REMOVED, detectorVal);
     } else if (action == CommonEventSupport::COMMON_EVENT_PACKAGE_CHANGED) {
-        listener_.OnPolicyChanged(PolicyType::APP_CHANGED, detectorVal);
+        listener->OnPolicyChanged(PolicyType::APP_CHANGED, detectorVal);
     } else if (action == CommonEventSupport::COMMON_EVENT_PACKAGE_ADDED) {
-        listener_.OnPolicyChanged(PolicyType::APP_ADDED, detectorVal);
+        listener->OnPolicyChanged(PolicyType::APP_ADDED, detectorVal);
     } else if (action == CommonEventSupport::COMMON_EVENT_USER_SWITCHED) {
-        listener_.OnPolicyChanged(PolicyType::USER_SWITCHED, detectorVal);
+        listener->OnPolicyChanged(PolicyType::USER_SWITCHED, detectorVal);
     } else if (action == CommonEventSupport::COMMON_EVENT_USER_STARTED) {
-        listener_.OnPolicyChanged(PolicyType::USER_STARTED, detectorVal);
+        listener->OnPolicyChanged(PolicyType::USER_STARTED, detectorVal);
     }
 }
 
-shared_ptr<CommonEventSubscriber> CreateAppDataClearSubscriber(AppDataClearListener &listener)
+shared_ptr<CommonEventSubscriber> CreateAppDataClearSubscriber(
+    std::weak_ptr<AppDataClearListener> listener)
 {
     MatchingSkills skill = MatchingSkills();
     skill.AddEvent(CommonEventSupport::COMMON_EVENT_PACKAGE_DATA_CLEARED);
@@ -82,7 +89,7 @@ bool AppDataClearListener::Start()
     if (commonEventSubscriber != nullptr) {
         return true;
     }
-    this->commonEventSubscriber = CreateAppDataClearSubscriber(*this);
+    this->commonEventSubscriber = CreateAppDataClearSubscriber(weak_from_this());
     return CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);
 }
 
@@ -108,7 +115,12 @@ void AppDataClearListener::OnPolicyChanged(PolicyType policyType, shared_ptr<Det
                 WS_HILOGE("AppDataClearListener::OnPolicyChanged strong is null");
                 return;
             }
-            strong->workPolicyManager_->OnPolicyChanged(policyType, detectorVal);
+            auto workPolicyManager = strong->workPolicyManager_.lock();
+            if (!workPolicyManager) {
+                WS_HILOGE("workPolicyManager_ is null");
+                return;
+            }
+            workPolicyManager->OnPolicyChanged(policyType, detectorVal);
         });
     }
 }

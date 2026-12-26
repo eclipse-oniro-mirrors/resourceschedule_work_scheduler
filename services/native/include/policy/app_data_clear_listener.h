@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -48,13 +48,14 @@ public:
      */
     bool Stop() override;
 private:
-    std::shared_ptr<WorkPolicyManager> workPolicyManager_;
+    std::weak_ptr<WorkPolicyManager> workPolicyManager_;
     std::shared_ptr<CommonEventSubscriber> commonEventSubscriber = nullptr;
 };
 
 class AppDataClearSubscriber : public CommonEventSubscriber {
 public:
-    AppDataClearSubscriber(const CommonEventSubscribeInfo &subscribeInfo, AppDataClearListener &listener);
+    AppDataClearSubscriber(const CommonEventSubscribeInfo &subscribeInfo,
+        std::weak_ptr<AppDataClearListener> listener);
     ~AppDataClearSubscriber() override = default;
     /**
      * @brief The OnReceiveEvent callback.
@@ -63,7 +64,7 @@ public:
      */
     void OnReceiveEvent(const CommonEventData &data) override;
 private:
-    AppDataClearListener &listener_;
+    std::weak_ptr<AppDataClearListener> listener_;
 };
 } // namespace WorkScheduler
 } // namespace OHOS

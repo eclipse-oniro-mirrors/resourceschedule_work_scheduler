@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022-2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -42,8 +42,9 @@ MemoryPolicy::~MemoryPolicy()
 
 int32_t MemoryPolicy::GetMemAvailable()
 {
-    if (workPolicyManager_ != nullptr) {
-        int32_t dumpSetMemory = workPolicyManager_->GetDumpSetMemory();
+    auto workPolicyManager = workPolicyManager_.lock();
+    if (workPolicyManager != nullptr) {
+        int32_t dumpSetMemory = workPolicyManager->GetDumpSetMemory();
         if (dumpSetMemory != -1) {
             WS_HILOGD("dump set memory:%{public}d", dumpSetMemory);
             return dumpSetMemory;

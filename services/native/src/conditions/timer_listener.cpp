@@ -27,6 +27,11 @@ TimerListener::TimerListener(std::shared_ptr<WorkQueueManager> workQueueManager,
     workQueueManager_ = workQueueManager;
 }
 
+TimerListener::~TimerListener()
+{
+    this->Stop();
+}
+
 void TimerListener::OnConditionChanged(WorkCondition::Type conditionType,
     std::shared_ptr<DetectorValue> conditionVal)
 {
@@ -63,6 +68,12 @@ bool TimerListener::Start()
     }
     bool res = TimeServiceClient::GetInstance()->StartTimer(timerId_,
         TimeServiceClient::GetInstance()->GetBootTimeMs() + time);
+    if (!res) {
+        WS_HILOGE("TimerListener StartTimer failed, timerId = %{public}" PRIu64, timerId_);
+        TimeServiceClient::GetInstance()->DestroyTimer(timerId_);
+        timerId_ = 0;
+        return false;
+    }
     WS_HILOGI("res is %{public}d, timerId = %{public}" PRIu64, res, timerId_);
     return true;
 }

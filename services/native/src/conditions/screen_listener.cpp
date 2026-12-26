@@ -49,13 +49,19 @@ static bool IsScreenOnOrUnlocked(const std::string &action)
 }
 
 ScreenEventSubscriber::ScreenEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
-    ScreenListener &listener) : EventFwk::CommonEventSubscriber(subscribeInfo), listener_(listener) {}
+    std::weak_ptr<ScreenListener> listener)
+    : EventFwk::CommonEventSubscriber(subscribeInfo), listener_(listener) {}
 
 void ScreenEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &data)
 {
     const std::string action = data.GetWant().GetAction();
     WS_HILOGD("OnReceiveEvent get action: %{public}s", action.c_str());
-    auto eventHandler = listener_.service_->GetHandler();
+    std::shared_ptr<ScreenListener> listener = listener_.lock();
+    if (listener == nullptr) {
+        WS_HILOGE("listener is nullptr");
+        return;
+    }
+    auto eventHandler = listener->service_->GetHandler();
     if (!eventHandler) {
         WS_HILOGE("event handler is null");
         return;
@@ -65,16 +71,16 @@ void ScreenEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &data
             DelayedSingleton<DataManager>::GetInstance()->SetDeepIdle(false);
             WorkSchedUtil::HiSysEventStateChanged({"DEEP_IDLE", 0});
         }
-        listener_.StopTimer();
-        listener_.OnConditionChanged(WorkCondition::Type::DEEP_IDLE,
+        listener->StopTimer();
+        listener->OnConditionChanged(WorkCondition::Type::DEEP_IDLE,
             std::make_shared<DetectorValue>(0, 0, false, std::string()));
-        auto task = [weak = weak_from_this()]() {
-            auto strong = weak.lock();
-            if (!strong) {
-                WS_HILOGE("ScreenEventSubscriber::OnReceiveEvent strong is null");
+        auto task = [weakListener = listener_]() {
+            auto strongListener = weakListener.lock();
+            if (!strongListener) {
+                WS_HILOGE("listener is nullptr in task");
                 return;
             }
-            int32_t ret = strong->listener_.service_->StopDeepIdleWorks();
+            int32_t ret = strongListener->service_->StopDeepIdleWorks();
             if (ret != ERR_OK) {
                 WS_HILOGE("stop work after unlocking failed, error code:%{public}d.", ret);
             } else {
@@ -83,7 +89,7 @@ void ScreenEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &data
         };
         eventHandler->PostTask(task);
     } else if (action == EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_OFF) {
-        listener_.StartTimer();
+        listener->StartTimer();
     }
 }
 
@@ -99,7 +105,8 @@ ScreenListener::~ScreenListener()
     this->Stop();
 }
 
-std::shared_ptr<EventFwk::CommonEventSubscriber> CreateScreenEventSubscriber(ScreenListener &listener)
+std::shared_ptr<EventFwk::CommonEventSubscriber> CreateScreenEventSubscriber(
+    std::weak_ptr<ScreenListener> listener)
 {
     EventFwk::MatchingSkills skill = EventFwk::MatchingSkills();
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_UNLOCKED);
@@ -118,24 +125,27 @@ bool ScreenListener::Start()
         WS_HILOGE("service_ is null.");
         return false;
     }
+    std::map<int32_t, std::pair<int32_t, int32_t>> deepIdleTimeMap_;
     if (service_->HasDeepIdleTime()) {
-        std::map<int32_t, std::pair<int32_t, int32_t>> deepIdleTimeMap_ = service_->GetDeepIdleTimeMap();
-        saIdTimeInfoMap_.clear();
-        for (const auto &entry : deepIdleTimeMap_) {
-            saIdTimeInfoMap_[entry.first] = SaTimerInfo(entry.second.first, entry.second.second);
-        }
+        deepIdleTimeMap_ = service_->GetDeepIdleTimeMap();
+    }
+    std::lock_guard<ffrt::mutex> lock(screenMutex_);
+    saIdTimeInfoMap_.clear();
+    for (const auto &entry : deepIdleTimeMap_) {
+        saIdTimeInfoMap_[entry.first] = SaTimerInfo(entry.second.first, entry.second.second);
     }
     saIdTimeInfoMap_[DEFAULT_SA_ID] = SaTimerInfo(g_deepIdleScreenOffTimeMin.load(), 0);
     if (commonEventSubscriber != nullptr) {
         return true;
     }
-    this->commonEventSubscriber = CreateScreenEventSubscriber(*this);
+    this->commonEventSubscriber = CreateScreenEventSubscriber(weak_from_this());
     return EventFwk::CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);
 }
 
 bool ScreenListener::Stop()
 {
     WS_HILOGD("screen listener stop.");
+    StopTimer();
     if (this->commonEventSubscriber != nullptr) {
         bool result = EventFwk::CommonEventManager::UnSubscribeCommonEvent(this->commonEventSubscriber);
         if (result) {
@@ -143,6 +153,7 @@ bool ScreenListener::Stop()
         }
         return result;
     }
+    std::lock_guard<ffrt::mutex> lock(screenMutex_);
     saIdTimeInfoMap_.clear();
     return true;
 }
@@ -159,6 +170,7 @@ void ScreenListener::OnConditionChanged(WorkCondition::Type conditionType,
 
 void ScreenListener::StartTimer()
 {
+    std::lock_guard<ffrt::mutex> lock(screenMutex_);
     for (auto &entry : saIdTimeInfoMap_) {
         if (entry.second.timerId_ != 0) {
             WS_HILOGD("SA %{public}d timer already exists", entry.first);
@@ -197,6 +209,11 @@ void ScreenListener::StartTimer()
         }
         bool res = TimeServiceClient::GetInstance()->StartTimer(timerId,
             TimeServiceClient::GetInstance()->GetBootTimeMs() + entry.second.time_);
+        if (!res) {
+            WS_HILOGE("start timer failed, saId:%{public}d, timerId:%{public}" PRIu64, entry.first, timerId);
+            TimeServiceClient::GetInstance()->DestroyTimer(timerId);
+            continue;
+        }
         entry.second.timerId_ = timerId;
         WS_HILOGI("timer start, res is %{public}d, timerId %{public}" PRIu64, res, timerId);
     }
@@ -204,13 +221,20 @@ void ScreenListener::StartTimer()
 
 void ScreenListener::StopTimer()
 {
+    std::lock_guard<ffrt::mutex> lock(screenMutex_);
     for (auto &entry : saIdTimeInfoMap_) {
-        if (entry.second.timerId_ > 0 &&
-            MiscServices::TimeServiceClient::GetInstance()->StopTimer(entry.second.timerId_) &&
-            MiscServices::TimeServiceClient::GetInstance()->DestroyTimer(entry.second.timerId_)) {
-            entry.second.timerId_ = 0;
-            WS_HILOGD("SA %{public}d deep idle timer stop success", entry.first);
+        auto timerId = entry.second.timerId_;
+        if (timerId == 0) {
+            continue;
         }
+        if (!TimeServiceClient::GetInstance()->StopTimer(timerId)) {
+            WS_HILOGE("stop timer failed, saId:%{public}d, timerId:%{public}" PRIu64, entry.first, timerId);
+        }
+        if (!TimeServiceClient::GetInstance()->DestroyTimer(timerId)) {
+            WS_HILOGE("destroy timer failed, saId:%{public}d, timerId:%{public}" PRIu64, entry.first, timerId);
+        }
+        entry.second.timerId_ = 0;
+        WS_HILOGD("SA %{public}d deep idle timer stop success", entry.first);
     }
 }
 } // namespace WorkScheduler

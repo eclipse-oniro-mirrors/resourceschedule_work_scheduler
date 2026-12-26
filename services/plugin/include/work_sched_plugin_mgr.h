@@ -16,6 +16,7 @@
 #ifndef FOUNDATION_RESOURCESCHEDULE_WORKSCHEDULER_PLUGIN_INCLUDE_WORK_SCHED_PLUGIN_MGR_H
 #define FOUNDATION_RESOURCESCHEDULE_WORKSCHEDULER_PLUGIN_INCLUDE_WORK_SCHED_PLUGIN_MGR_H
 
+#include "ffrt.h"
 #include "res_data.h"
 #include "single_instance.h"
 #include "plugin.h"
@@ -31,6 +32,7 @@ public:
 
 private:
     std::atomic<bool> pluginEnable_ {false};
+    ffrt::mutex lifecycleMutex_;
 };
 }  // namespace WorkScheduler
 }  // namespace OHOS
