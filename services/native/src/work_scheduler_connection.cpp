@@ -101,10 +101,5 @@ bool WorkSchedulerConnection::IsConnected()
 {
     return isConnected_.load();
 }
-
-void WorkSchedulerConnection::SuppressStopReport()
-{
-    stopReportDone_.store(true);
-}
 }  // namespace WorkScheduler
 }  // namespace OHOS

@@ -240,7 +240,8 @@ HWTEST_F(ResAutoIdleListenerTest, HandleEventValue_InvalidValue_KeepsDeepIdle, T
  */
 HWTEST_F(ResAutoIdleListenerTest, HandleEventValue_WhenServiceIsNull_KeepsDeepIdle, TestSize.Level1)
 {
-    auto listener = std::make_shared<ResAutoIdleListener>(workQueueManager_, nullptr);
+    auto listener = std::make_shared<ResAutoIdleListener>(workQueueManager_,
+        std::weak_ptr<WorkSchedulerService>());
     listener->HandleEventValue(0);
     EXPECT_FALSE(DelayedSingleton<DataManager>::GetInstance()->GetDeepIdle());
 }

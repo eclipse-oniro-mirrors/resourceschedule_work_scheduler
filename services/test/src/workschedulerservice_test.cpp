@@ -3800,8 +3800,9 @@ HWTEST_F(WorkSchedulerServiceTest, ReportDeepIdleWorkStart_ReportsStartPayload, 
     EXPECT_EQ(TestStub::GetReportDataResType(), ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_TASK);
     EXPECT_EQ(TestStub::GetReportDataValue(), 0);
     auto payload = nlohmann::json::parse(TestStub::GetReportDataPayload());
-    EXPECT_EQ(payload.size(), 2);
+    EXPECT_EQ(payload.size(), 3);
     EXPECT_EQ(payload["workId"].get<std::string>(), "6001");
+    EXPECT_EQ(payload["uid"].get<std::string>(), "20001");
     EXPECT_EQ(payload["isSA"].get<std::string>(), "false");
 }
 
@@ -3824,6 +3825,7 @@ HWTEST_F(WorkSchedulerServiceTest, ReportDeepIdleWorkStart_SaWork_ReportsIsSATru
 
     EXPECT_EQ(TestStub::GetReportDataCallCount(), 1);
     auto payload = nlohmann::json::parse(TestStub::GetReportDataPayload());
+    EXPECT_EQ(payload["uid"].get<std::string>(), "20002");
     EXPECT_EQ(payload["isSA"].get<std::string>(), "true");
 }
 
@@ -3847,8 +3849,9 @@ HWTEST_F(WorkSchedulerServiceTest, ReportDeepIdleWorkStop_ReportsStopPayload, Te
     EXPECT_EQ(TestStub::GetReportDataResType(), ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_TASK);
     EXPECT_EQ(TestStub::GetReportDataValue(), 1);
     auto payload = nlohmann::json::parse(TestStub::GetReportDataPayload());
-    EXPECT_EQ(payload.size(), 2);
+    EXPECT_EQ(payload.size(), 3);
     EXPECT_EQ(payload["workId"].get<std::string>(), "6003");
+    EXPECT_EQ(payload["uid"].get<std::string>(), "20003");
     EXPECT_EQ(payload["isSA"].get<std::string>(), "false");
 }
 

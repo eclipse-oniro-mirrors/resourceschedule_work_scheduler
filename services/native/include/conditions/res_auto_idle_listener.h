@@ -31,8 +31,8 @@ namespace WorkScheduler {
 class ResAutoIdleListener : public IConditionListener,
                             public std::enable_shared_from_this<ResAutoIdleListener> {
 public:
-    ResAutoIdleListener(std::shared_ptr<WorkQueueManager> workQueueManager,
-        std::shared_ptr<WorkSchedulerService> service);
+    ResAutoIdleListener(std::weak_ptr<WorkQueueManager> workQueueManager,
+        std::weak_ptr<WorkSchedulerService> service);
     ~ResAutoIdleListener() override;
 
     bool Start() override;
@@ -53,8 +53,8 @@ private:
 
     void HandleEventValue(uint32_t eventValue);
 
-    std::shared_ptr<WorkQueueManager> workQueueManager_;
-    std::shared_ptr<WorkSchedulerService> service_;
+    std::weak_ptr<WorkQueueManager> workQueueManager_{};
+    std::weak_ptr<WorkSchedulerService> service_{};
     sptr<ResourceSchedule::ResSchedEventListener> innerListener_ = nullptr;
 };
 } // namespace WorkScheduler

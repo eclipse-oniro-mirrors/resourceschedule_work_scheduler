@@ -836,15 +836,15 @@ int32_t WorkSchedulerService::StartWorkInner(const WorkInfo& workInfo, int32_t u
         WS_HILOGE("check workInfo failed, bundleName inconsistency.");
         return E_CHECK_WORKINFO_FAILED;
     }
+#ifdef CAR_PLATFORM
+    workInfo_.ClearDeepIdleExtraConditions();
+#endif
     if (!CheckCondition(workInfo_)) {
         return E_REPEAT_CYCLE_TIME_ERR;
     }
     if (!CheckPerformanceSensitiveCondition(workInfo_)) {
         return E_PERFORMANCE_SENSITIVE_CONDITION_ERR;
     }
-#ifdef CAR_PLATFORM
-    workInfo_.ClearDeepIdleExtraConditions();
-#endif
     time_t baseTime;
     (void)time(&baseTime);
     workInfo_.RequestBaseTime(baseTime);
@@ -876,13 +876,13 @@ void WorkSchedulerService::AddWorkInner(WorkInfo& workInfo)
 {
     WS_HILOGD("come in");
     if (workInfo.GetUid() > 0) {
+#ifdef CAR_PLATFORM
+        workInfo.ClearDeepIdleExtraConditions();
+#endif
         if (!CheckPerformanceSensitiveCondition(workInfo)) {
             WS_HILOGE("check performance sensitive condition failed.");
             return;
         }
-#ifdef CAR_PLATFORM
-        workInfo.ClearDeepIdleExtraConditions();
-#endif
         shared_ptr<WorkStatus> workStatus = make_shared<WorkStatus>(workInfo, workInfo.GetUid());
         if (workPolicyManager_->AddWork(workStatus, workInfo.GetUid()) == ERR_OK) {
             workQueueManager_->AddWork(workStatus);
@@ -1279,9 +1279,7 @@ void WorkSchedulerService::DumpUsage(std::string &result)
         .append("    -thermalLevel (number): set the thermal level.\n")
         .append("    -ext (args): dump ext info.\n")
         .append("    -high_perf_duration (number): set high perf duration, unit ms, max 600000.\n")
-#ifdef CAR_PLATFORM
-        .append("    -idle_time (number): ignored on car, deep idle mode is event driven.\n")
-#else
+#ifndef CAR_PLATFORM
         .append("    -idle_time (number): set deep idle screen off time, unit ms, default 1860000.\n")
 #endif
         .append("    -group (uid) (group): set app group, group: 10|20|30|40|50|60.\n")
@@ -1799,6 +1797,7 @@ void WorkSchedulerService::ReportDeepIdleWorkStart(const std::shared_ptr<WorkInf
     }
     nlohmann::json payload;
     payload["workId"] = std::to_string(workInfo->GetWorkId());
+    payload["uid"] = std::to_string(workInfo->GetUid());
     payload["isSA"] = workInfo->IsSA() ? "true" : "false";
     ReportDataInProcess(ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_TASK,
         ResourceSchedule::ResType::DeepIdleTaskStatus::DEEP_IDLE_TASK_START, payload);
@@ -1812,6 +1811,7 @@ void WorkSchedulerService::ReportDeepIdleWorkStop(const std::shared_ptr<WorkInfo
     }
     nlohmann::json payload;
     payload["workId"] = std::to_string(workInfo->GetWorkId());
+    payload["uid"] = std::to_string(workInfo->GetUid());
     payload["isSA"] = workInfo->IsSA() ? "true" : "false";
     ReportDataInProcess(ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_TASK,
         ResourceSchedule::ResType::DeepIdleTaskStatus::DEEP_IDLE_TASK_STOP, payload);

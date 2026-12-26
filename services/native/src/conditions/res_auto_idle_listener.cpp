@@ -12,8 +12,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
-#ifdef CAR_PLATFORM
 #include "conditions/res_auto_idle_listener.h"
 
 #include <utility>
@@ -26,8 +24,8 @@
 
 namespace OHOS {
 namespace WorkScheduler {
-ResAutoIdleListener::ResAutoIdleListener(std::shared_ptr<WorkQueueManager> workQueueManager,
-    std::shared_ptr<WorkSchedulerService> service)
+ResAutoIdleListener::ResAutoIdleListener(std::weak_ptr<WorkQueueManager> workQueueManager,
+    std::weak_ptr<WorkSchedulerService> service)
     : workQueueManager_(std::move(workQueueManager)), service_(std::move(service)) {}
 
 ResAutoIdleListener::~ResAutoIdleListener()
@@ -68,8 +66,9 @@ bool ResAutoIdleListener::Stop()
 void ResAutoIdleListener::OnConditionChanged(WorkCondition::Type conditionType,
     std::shared_ptr<DetectorValue> conditionVal)
 {
-    if (workQueueManager_ != nullptr) {
-        workQueueManager_->OnConditionChanged(conditionType, conditionVal);
+    auto workQueueManager = workQueueManager_.lock();
+    if (workQueueManager != nullptr) {
+        workQueueManager->OnConditionChanged(conditionType, conditionVal);
     } else {
         WS_HILOGE("workQueueManager_ is nullptr.");
     }
@@ -91,7 +90,7 @@ void ResAutoIdleListener::InnerEventListener::OnReceiveEvent(uint32_t eventType,
 
 void ResAutoIdleListener::HandleEventValue(uint32_t eventValue)
 {
-    auto service = service_;
+    auto service = service_.lock();
     if (service == nullptr) {
         WS_HILOGE("service is nullptr");
         return;
@@ -128,8 +127,9 @@ void ResAutoIdleListener::HandleEventValue(uint32_t eventValue)
         }
         dataManager->SetDeepIdle(false);
         WorkSchedUtil::HiSysEventStateChanged({"DEEP_IDLE", 0});
-        if (self->workQueueManager_ != nullptr) {
-            self->workQueueManager_->OnConditionChanged(WorkCondition::Type::DEEP_IDLE,
+        auto workQueueManager = self->workQueueManager_.lock();
+        if (workQueueManager != nullptr) {
+            workQueueManager->OnConditionChanged(WorkCondition::Type::DEEP_IDLE,
                 std::make_shared<DetectorValue>(0, 0, false, std::string()));
         }
         int32_t ret = service->StopDeepIdleWorks();
@@ -141,4 +141,3 @@ void ResAutoIdleListener::HandleEventValue(uint32_t eventValue)
 }
 } // namespace WorkScheduler
 } // namespace OHOS
-#endif // CAR_PLATFORM

@@ -29,9 +29,6 @@
 #include <cinttypes>
 #include "work_sched_constants.h"
 #include "work_sched_hisysevent_report.h"
-#ifdef CAR_PLATFORM
-#include "work_scheduler_service.h"
-#endif
 
 #ifdef DEVICE_STANDBY_ENABLE
 #include "standby_service_client.h"
@@ -75,7 +72,6 @@ bool WorkConnManager::StartWork(shared_ptr<WorkStatus> workStatus)
         WorkSchedUtil::HiSysEventException(EventErrorCode::CONNECT_ABILITY, "connect info has existed, connect failed");
         RemoveConnInfo(workStatus->workId_);
         if (conn->IsConnected()) {
-            conn->SuppressStopReport();
             conn->StopWork();
             DisConnect(conn);
         }
