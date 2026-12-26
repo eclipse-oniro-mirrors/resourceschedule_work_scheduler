@@ -26,6 +26,7 @@
 #include "res_type.h"
 #include "work_condition.h"
 #include "work_event_handler.h"
+#include "work_info.h"
 #include "work_policy_manager.h"
 #include "work_queue_manager.h"
 #include "work_sched_constants.h"
@@ -167,17 +168,29 @@ HWTEST_F(ResAutoIdleListenerTest, Stop_ClearsInnerListener, TestSize.Level1)
 }
 
 /**
- * @tc.name: OnConditionChanged_WhenWorkQueueManagerIsNull_DoesNotChangeDeepIdleState
- * @tc.desc: Test OnConditionChanged with a null queue manager leaves the deep idle state untouched.
+ * @tc.name: OnConditionChanged_ForwardsToWorkQueueManager
+ * @tc.desc: Test OnConditionChanged forwards the deep idle condition to the queue manager.
  * @tc.type: FUNC
  */
-HWTEST_F(ResAutoIdleListenerTest, OnConditionChanged_WhenWorkQueueManagerIsNull_DoesNotChangeDeepIdleState,
-    TestSize.Level1)
+HWTEST_F(ResAutoIdleListenerTest, OnConditionChanged_ForwardsToWorkQueueManager, TestSize.Level1)
 {
-    DelayedSingleton<DataManager>::GetInstance()->SetDeepIdle(false);
-    auto listener = std::make_shared<ResAutoIdleListener>(nullptr, service_);
-    listener->OnConditionChanged(WorkCondition::Type::DEEP_IDLE, std::make_shared<DetectorValue>(0, 0, true, ""));
-    EXPECT_FALSE(DelayedSingleton<DataManager>::GetInstance()->GetDeepIdle());
+    auto workInfo = std::make_shared<WorkInfo>();
+    workInfo->SetWorkId(9921);
+    workInfo->SetElement("com.test.deepidle", "DeepIdleAbility");
+    workInfo->RequestDeepIdle(true);
+    auto workStatus = std::make_shared<WorkStatus>(*workInfo, 10021);
+    ASSERT_TRUE(workQueueManager_->AddWork(workStatus));
+
+    auto listener = std::make_shared<ResAutoIdleListener>(workQueueManager_, service_);
+    listener->OnConditionChanged(WorkCondition::Type::DEEP_IDLE,
+        std::make_shared<DetectorValue>(0, 0, false, ""));
+    ASSERT_TRUE(FlushHandler(service_->GetHandler(), WAIT_TIMEOUT_MS));
+    {
+        std::lock_guard<ffrt::mutex> lock(workStatus->conditionMapMutex_);
+        ASSERT_EQ(workStatus->conditionMap_.count(WorkCondition::Type::DEEP_IDLE), 1);
+        EXPECT_EQ(workStatus->conditionMap_.at(WorkCondition::Type::DEEP_IDLE)->boolVal, false);
+    }
+    workQueueManager_->RemoveWork(workStatus);
 }
 
 /**

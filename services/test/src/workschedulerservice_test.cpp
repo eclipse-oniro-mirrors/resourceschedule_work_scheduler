@@ -2572,6 +2572,59 @@ HWTEST_F(WorkSchedulerServiceTest, CheckPerformanceSensitiveCondition_005, TestS
 }
 
 /**
+ * @tc.name: ClearDeepIdleExtraConditions_001
+ * @tc.desc: Test ClearDeepIdleExtraConditions erases extra conditions in deep idle.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WorkSchedulerServiceTest, ClearDeepIdleExtraConditions_001, TestSize.Level1)
+{
+    WorkInfo workInfo;
+    workInfo.SetWorkId(20006);
+    workInfo.SetElement("com.test.deepidle", "DeepIdleAbility");
+    workInfo.RequestDeepIdle(true);
+    workInfo.RequestChargerType(true, WorkCondition::Charger::CHARGING_PLUGGED_AC);
+    workInfo.RequestBatteryLevel(50);
+    workInfo.RequestBatteryStatus(WorkCondition::BatteryStatus::BATTERY_STATUS_LOW_OR_OKAY);
+    workInfo.SetDeepIdleTime(1000);
+
+    workInfo.ClearDeepIdleExtraConditions();
+
+    EXPECT_EQ(workInfo.GetDeepIdle(), WorkCondition::DeepIdle::DEEP_IDLE_IN);
+    EXPECT_EQ(workInfo.GetDeepIdleTime(), 0);
+    const auto &conditions = workInfo.GetConditionMapRef();
+    EXPECT_EQ(conditions.count(WorkCondition::Type::CHARGER), 0);
+    EXPECT_EQ(conditions.count(WorkCondition::Type::BATTERY_LEVEL), 0);
+    EXPECT_EQ(conditions.count(WorkCondition::Type::BATTERY_STATUS), 0);
+    EXPECT_EQ(conditions.count(WorkCondition::Type::DEEP_IDLE), 1);
+}
+
+/**
+ * @tc.name: ClearDeepIdleExtraConditions_002
+ * @tc.desc: Test ClearDeepIdleExtraConditions keeps conditions when not in deep idle.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WorkSchedulerServiceTest, ClearDeepIdleExtraConditions_002, TestSize.Level1)
+{
+    WorkInfo workInfo;
+    workInfo.SetWorkId(20007);
+    workInfo.SetElement("com.test.deepidle", "DeepIdleAbility");
+    workInfo.RequestDeepIdle(false);
+    workInfo.RequestChargerType(true, WorkCondition::Charger::CHARGING_PLUGGED_AC);
+    workInfo.RequestBatteryLevel(50);
+    workInfo.RequestBatteryStatus(WorkCondition::BatteryStatus::BATTERY_STATUS_LOW_OR_OKAY);
+    workInfo.SetDeepIdleTime(1000);
+
+    workInfo.ClearDeepIdleExtraConditions();
+
+    EXPECT_EQ(workInfo.GetDeepIdle(), WorkCondition::DeepIdle::DEEP_IDLE_OUT);
+    EXPECT_EQ(workInfo.GetDeepIdleTime(), 1000);
+    const auto &conditions = workInfo.GetConditionMapRef();
+    EXPECT_EQ(conditions.count(WorkCondition::Type::CHARGER), 1);
+    EXPECT_EQ(conditions.count(WorkCondition::Type::BATTERY_LEVEL), 1);
+    EXPECT_EQ(conditions.count(WorkCondition::Type::BATTERY_STATUS), 1);
+}
+
+/**
  * @tc.name: OnStop_001
  * @tc.desc: Test WorkSchedulerService OnStop resets service state.
  * @tc.type: FUNC
