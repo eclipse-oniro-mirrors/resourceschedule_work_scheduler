@@ -49,7 +49,7 @@ static bool IsScreenOnOrUnlocked(const std::string &action)
 }
 
 ScreenEventSubscriber::ScreenEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
-    const std::shared_ptr<ScreenListener> &listener)
+    std::weak_ptr<ScreenListener> listener)
     : EventFwk::CommonEventSubscriber(subscribeInfo), listener_(listener) {}
 
 void ScreenEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &data)
@@ -106,7 +106,7 @@ ScreenListener::~ScreenListener()
 }
 
 std::shared_ptr<EventFwk::CommonEventSubscriber> CreateScreenEventSubscriber(
-    const std::shared_ptr<ScreenListener> &listener)
+    std::weak_ptr<ScreenListener> listener)
 {
     EventFwk::MatchingSkills skill = EventFwk::MatchingSkills();
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_UNLOCKED);
@@ -138,7 +138,7 @@ bool ScreenListener::Start()
     if (commonEventSubscriber != nullptr) {
         return true;
     }
-    this->commonEventSubscriber = CreateScreenEventSubscriber(shared_from_this());
+    this->commonEventSubscriber = CreateScreenEventSubscriber(weak_from_this());
     return EventFwk::CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);
 }
 

@@ -80,7 +80,7 @@ void BatteryLevelListenerTest::SetUpTestCase()
     EventFwk::MatchingSkills skill;
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_BATTERY_CHANGED);
     EventFwk::CommonEventSubscribeInfo info(skill);
-    subscriber_ = std::make_shared<BatteryLevelEventSubscriber>(info, *listener_);
+    subscriber_ = std::make_shared<BatteryLevelEventSubscriber>(info, listener_);
 }
 
 void BatteryLevelListenerTest::TearDownTestCase()

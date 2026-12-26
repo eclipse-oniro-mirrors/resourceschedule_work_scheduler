@@ -2199,6 +2199,7 @@ void WorkSchedulerService::UpdateCloudConfigMinRepeatTime(const nlohmann::json &
         WS_HILOGI("cloud config min repeat time app name: %{public}s, time %{public}d.", bundleName.c_str(), time);
         newSpecialToMap.emplace(bundleName, time);
     }
+    uint32_t newTimeCycle = 0;
     {
         std::unique_lock<ffrt::shared_mutex> lock(configMutex_);
         specialMap_ = std::move(newSpecialToMap);
@@ -2206,8 +2207,11 @@ void WorkSchedulerService::UpdateCloudConfigMinRepeatTime(const nlohmann::json &
             minCheckTime_ = newMinCheckTime;
         }
         if (minCheckTime_ && minCheckTime_ < workQueueManager_->GetTimeCycle()) {
-            workQueueManager_->SetTimeCycle(minCheckTime_);
+            newTimeCycle = minCheckTime_;
         }
+    }
+    if (newTimeCycle != 0) {
+        workQueueManager_->SetTimeCycle(newTimeCycle);
     }
 }
  

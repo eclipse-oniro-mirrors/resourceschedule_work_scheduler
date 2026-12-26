@@ -28,7 +28,7 @@ class StorageListener;
 class StorageEventSubscriber : public EventFwk::CommonEventSubscriber {
 public:
     StorageEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
-        const std::shared_ptr<StorageListener> &listener);
+        std::weak_ptr<StorageListener> listener);
     ~StorageEventSubscriber() override = default;
     /**
      * @brief The OnReceiveEvent callback.

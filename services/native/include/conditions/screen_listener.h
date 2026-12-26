@@ -83,7 +83,7 @@ class ScreenEventSubscriber : public EventFwk::CommonEventSubscriber,
                               public std::enable_shared_from_this<ScreenEventSubscriber> {
 public:
     ScreenEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
-        const std::shared_ptr<ScreenListener> &listener);
+        std::weak_ptr<ScreenListener> listener);
     ~ScreenEventSubscriber() override = default;
     /**
      * @brief The OnReceiveEvent callback.

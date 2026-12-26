@@ -728,22 +728,22 @@ void TriggerBatteryLevelListener(const WorkServicePtr &service, FuzzDataReader &
 
 void TriggerBatteryStatusListener(const WorkServicePtr &service)
 {
-    BatteryStatusListener listener(service->workQueueManager_);
-    listener.Start();
-    if (listener.commonEventSubscriber != nullptr) {
+    auto listener = std::make_shared<BatteryStatusListener>(service->workQueueManager_);
+    listener->Start();
+    if (listener->commonEventSubscriber != nullptr) {
         EventFwk::CommonEventData data;
-        listener.commonEventSubscriber->OnReceiveEvent(data);
+        listener->commonEventSubscriber->OnReceiveEvent(data);
 
         EventFwk::Want want;
         want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_BATTERY_OKAY);
         data.SetWant(want);
-        listener.commonEventSubscriber->OnReceiveEvent(data);
+        listener->commonEventSubscriber->OnReceiveEvent(data);
 
         want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_BATTERY_LOW);
         data.SetWant(want);
-        listener.commonEventSubscriber->OnReceiveEvent(data);
+        listener->commonEventSubscriber->OnReceiveEvent(data);
     }
-    listener.Stop();
+    listener->Stop();
 }
 
 void TriggerChargerListener(const WorkServicePtr &service)

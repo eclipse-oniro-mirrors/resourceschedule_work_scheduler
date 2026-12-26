@@ -23,7 +23,7 @@
 namespace OHOS {
 namespace WorkScheduler {
 StorageEventSubscriber::StorageEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
-    const std::shared_ptr<StorageListener> &listener)
+    std::weak_ptr<StorageListener> listener)
     : EventFwk::CommonEventSubscriber(subscribeInfo), listener_(listener) {}
 
 void StorageEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &data)
@@ -49,7 +49,7 @@ void StorageEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &dat
 }
 
 std::shared_ptr<EventFwk::CommonEventSubscriber> CreateStorageEventSubscriber(
-    const std::shared_ptr<StorageListener> &listener)
+    std::weak_ptr<StorageListener> listener)
 {
     EventFwk::MatchingSkills skill = EventFwk::MatchingSkills();
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_DEVICE_STORAGE_LOW);
@@ -75,7 +75,7 @@ bool StorageListener::Start()
         return true;
     }
     WS_HILOGI("Storage listener start");
-    this->commonEventSubscriber = CreateStorageEventSubscriber(shared_from_this());
+    this->commonEventSubscriber = CreateStorageEventSubscriber(weak_from_this());
     return EventFwk::CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);
 }
 

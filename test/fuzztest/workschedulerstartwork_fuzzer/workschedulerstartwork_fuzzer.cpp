@@ -212,70 +212,71 @@ namespace WorkScheduler {
     void OnBatteryLevelListener()
     {
         int32_t capacity = 20;
-        BatteryLevelListener batteryLevelListener(workSchedulerService_->workQueueManager_, workSchedulerService_);
-        batteryLevelListener.Start();
+        auto batteryLevelListener = std::make_shared<BatteryLevelListener>(
+            workSchedulerService_->workQueueManager_, workSchedulerService_);
+        batteryLevelListener->Start();
 
         EventFwk::CommonEventData data;
-        batteryLevelListener.commonEventSubscriber->OnReceiveEvent(data);
+        batteryLevelListener->commonEventSubscriber->OnReceiveEvent(data);
 
         EventFwk::Want want;
         want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_BATTERY_CHANGED);
         data.SetWant(want);
-        batteryLevelListener.commonEventSubscriber->OnReceiveEvent(data);
+        batteryLevelListener->commonEventSubscriber->OnReceiveEvent(data);
 
         want.SetParam(PowerMgr::BatteryInfo::COMMON_EVENT_KEY_CAPACITY, capacity);
         data.SetWant(want);
-        batteryLevelListener.commonEventSubscriber->OnReceiveEvent(data);
-        batteryLevelListener.Stop();
+        batteryLevelListener->commonEventSubscriber->OnReceiveEvent(data);
+        batteryLevelListener->Stop();
     }
 
     void OnBatteryStatusListener()
     {
-        BatteryStatusListener batteryStatusListener(workSchedulerService_->workQueueManager_);
+        auto batteryStatusListener = std::make_shared<BatteryStatusListener>(workSchedulerService_->workQueueManager_);
 
-        batteryStatusListener.Start();
+        batteryStatusListener->Start();
 
         EventFwk::CommonEventData data;
-        batteryStatusListener.commonEventSubscriber->OnReceiveEvent(data);
+        batteryStatusListener->commonEventSubscriber->OnReceiveEvent(data);
 
         EventFwk::Want want;
 
         want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_BATTERY_OKAY);
         data.SetWant(want);
-        batteryStatusListener.commonEventSubscriber->OnReceiveEvent(data);
+        batteryStatusListener->commonEventSubscriber->OnReceiveEvent(data);
 
         want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_BATTERY_LOW);
         data.SetWant(want);
-        batteryStatusListener.commonEventSubscriber->OnReceiveEvent(data);
-        batteryStatusListener.Stop();
+        batteryStatusListener->commonEventSubscriber->OnReceiveEvent(data);
+        batteryStatusListener->Stop();
     }
 
     void OnChargerListener()
     {
-        ChargerListener chargerListener(workSchedulerService_->workQueueManager_);
+        auto chargerListener = std::make_shared<ChargerListener>(workSchedulerService_->workQueueManager_);
 
-        chargerListener.Start();
+        chargerListener->Start();
 
         EventFwk::CommonEventData data;
-        chargerListener.commonEventSubscriber->OnReceiveEvent(data);
+        chargerListener->commonEventSubscriber->OnReceiveEvent(data);
 
         EventFwk::Want want;
         want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_POWER_CONNECTED);
         data.SetWant(want);
         data.SetCode(static_cast<uint32_t>(PowerMgr::BatteryPluggedType::PLUGGED_TYPE_NONE));
-        chargerListener.commonEventSubscriber->OnReceiveEvent(data);
+        chargerListener->commonEventSubscriber->OnReceiveEvent(data);
 
         data.SetCode(static_cast<uint32_t>(PowerMgr::BatteryPluggedType::PLUGGED_TYPE_USB));
-        chargerListener.commonEventSubscriber->OnReceiveEvent(data);
+        chargerListener->commonEventSubscriber->OnReceiveEvent(data);
 
         data.SetCode(static_cast<uint32_t>(PowerMgr::BatteryPluggedType::PLUGGED_TYPE_WIRELESS));
-        chargerListener.commonEventSubscriber->OnReceiveEvent(data);
+        chargerListener->commonEventSubscriber->OnReceiveEvent(data);
 
         want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_POWER_DISCONNECTED);
         data.SetWant(want);
         data.SetCode(static_cast<uint32_t>(PowerMgr::BatteryPluggedType::PLUGGED_TYPE_AC));
-        chargerListener.commonEventSubscriber->OnReceiveEvent(data);
-        chargerListener.Stop();
+        chargerListener->commonEventSubscriber->OnReceiveEvent(data);
+        chargerListener->Stop();
     }
 
     void OnScreenListener()
@@ -306,65 +307,66 @@ namespace WorkScheduler {
 
     void OnStorageListener()
     {
-        StorageListener storageListener(workSchedulerService_->workQueueManager_);
-        storageListener.Start();
+        auto storageListener = std::make_shared<StorageListener>(workSchedulerService_->workQueueManager_);
+        storageListener->Start();
 
         EventFwk::CommonEventData data;
         EventFwk::Want want;
-        storageListener.commonEventSubscriber->OnReceiveEvent(data);
+        storageListener->commonEventSubscriber->OnReceiveEvent(data);
 
         want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_DEVICE_STORAGE_LOW);
         data.SetWant(want);
-        storageListener.commonEventSubscriber->OnReceiveEvent(data);
+        storageListener->commonEventSubscriber->OnReceiveEvent(data);
 
         want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_DEVICE_STORAGE_OK);
         data.SetWant(want);
-        storageListener.commonEventSubscriber->OnReceiveEvent(data);
-        storageListener.Stop();
+        storageListener->commonEventSubscriber->OnReceiveEvent(data);
+        storageListener->Stop();
     }
 
     void OnNetworkListener()
     {
-        NetworkListener networkListener(workSchedulerService_->workQueueManager_, workSchedulerService_);
-        networkListener.Start();
+        auto networkListener = std::make_shared<NetworkListener>(
+            workSchedulerService_->workQueueManager_, workSchedulerService_);
+        networkListener->Start();
         EventFwk::CommonEventData data;
         EventFwk::Want want;
         data.SetCode(NetManagerStandard::NetConnState::NET_CONN_STATE_CONNECTED);
         want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_CONNECTIVITY_CHANGE);
         data.SetWant(want);
         EventFwk::CommonEventManager::PublishCommonEvent(data);
-        networkListener.commonEventSubscriber->OnReceiveEvent(data);
+        networkListener->commonEventSubscriber->OnReceiveEvent(data);
 
         want.SetParam("NetType", BEARER_CELLULAR);
         data.SetWant(want);
         EventFwk::CommonEventManager::PublishCommonEvent(data);
-        networkListener.commonEventSubscriber->OnReceiveEvent(data);
+        networkListener->commonEventSubscriber->OnReceiveEvent(data);
 
         want.SetParam("NetType", BEARER_WIFI);
         data.SetWant(want);
         EventFwk::CommonEventManager::PublishCommonEvent(data);
-        networkListener.commonEventSubscriber->OnReceiveEvent(data);
+        networkListener->commonEventSubscriber->OnReceiveEvent(data);
 
         want.SetParam("NetType", BEARER_BLUETOOTH);
         data.SetWant(want);
         EventFwk::CommonEventManager::PublishCommonEvent(data);
-        networkListener.commonEventSubscriber->OnReceiveEvent(data);
+        networkListener->commonEventSubscriber->OnReceiveEvent(data);
 
         want.SetParam("NetType", BEARER_ETHERNET);
         data.SetWant(want);
         EventFwk::CommonEventManager::PublishCommonEvent(data);
-        networkListener.commonEventSubscriber->OnReceiveEvent(data);
+        networkListener->commonEventSubscriber->OnReceiveEvent(data);
 
         want.SetParam("NetType", BEARER_WIFI_AWARE);
         data.SetWant(want);
         EventFwk::CommonEventManager::PublishCommonEvent(data);
-        networkListener.commonEventSubscriber->OnReceiveEvent(data);
+        networkListener->commonEventSubscriber->OnReceiveEvent(data);
 
         want.SetParam("NetType", DEFAULT_VALUE);
         data.SetWant(want);
         EventFwk::CommonEventManager::PublishCommonEvent(data);
-        networkListener.commonEventSubscriber->OnReceiveEvent(data);
-        networkListener.Stop();
+        networkListener->commonEventSubscriber->OnReceiveEvent(data);
+        networkListener->Stop();
     }
 
     void OnReceiveEvent()

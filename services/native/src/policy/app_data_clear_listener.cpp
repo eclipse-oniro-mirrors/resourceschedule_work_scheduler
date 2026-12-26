@@ -29,7 +29,7 @@ namespace WorkScheduler {
 static const std::string UID_PARAM = "uid";
 
 AppDataClearSubscriber::AppDataClearSubscriber(const CommonEventSubscribeInfo &subscribeInfo,
-    const std::shared_ptr<AppDataClearListener> &listener)
+    std::weak_ptr<AppDataClearListener> listener)
     : CommonEventSubscriber(subscribeInfo), listener_(listener) {}
 
 void AppDataClearSubscriber::OnReceiveEvent(const CommonEventData &data)
@@ -61,7 +61,7 @@ void AppDataClearSubscriber::OnReceiveEvent(const CommonEventData &data)
 }
 
 shared_ptr<CommonEventSubscriber> CreateAppDataClearSubscriber(
-    const std::shared_ptr<AppDataClearListener> &listener)
+    std::weak_ptr<AppDataClearListener> listener)
 {
     MatchingSkills skill = MatchingSkills();
     skill.AddEvent(CommonEventSupport::COMMON_EVENT_PACKAGE_DATA_CLEARED);
@@ -89,7 +89,7 @@ bool AppDataClearListener::Start()
     if (commonEventSubscriber != nullptr) {
         return true;
     }
-    this->commonEventSubscriber = CreateAppDataClearSubscriber(shared_from_this());
+    this->commonEventSubscriber = CreateAppDataClearSubscriber(weak_from_this());
     return CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);
 }
 

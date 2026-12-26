@@ -55,7 +55,7 @@ private:
 class AppDataClearSubscriber : public CommonEventSubscriber {
 public:
     AppDataClearSubscriber(const CommonEventSubscribeInfo &subscribeInfo,
-        const std::shared_ptr<AppDataClearListener> &listener);
+        std::weak_ptr<AppDataClearListener> listener);
     ~AppDataClearSubscriber() override = default;
     /**
      * @brief The OnReceiveEvent callback.
