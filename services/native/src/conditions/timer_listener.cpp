@@ -29,7 +29,7 @@ TimerListener::TimerListener(std::shared_ptr<WorkQueueManager> workQueueManager,
 
 TimerListener::~TimerListener()
 {
-    Stop();
+    this->Stop();
 }
 
 void TimerListener::OnConditionChanged(WorkCondition::Type conditionType,
