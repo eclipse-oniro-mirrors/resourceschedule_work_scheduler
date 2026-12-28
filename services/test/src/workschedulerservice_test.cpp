@@ -60,6 +60,20 @@
 #include "work_sched_utils.h"
 #include "frequency_info.h"
 #include "ipc_skeleton.h"
+#ifdef CAR_PLATFORM
+#include "res_type.h"
+namespace OHOS {
+namespace WorkScheduler {
+namespace TestStub {
+void ResetReportData();
+int32_t GetReportDataCallCount();
+uint32_t GetReportDataResType();
+int64_t GetReportDataValue();
+std::string GetReportDataPayload();
+} // namespace TestStub
+} // namespace WorkScheduler
+} // namespace OHOS
+#endif
 
 #ifdef DEVICE_STANDBY_ENABLE
 namespace OHOS {
@@ -1044,15 +1058,16 @@ HWTEST_F(WorkSchedulerServiceTest, OnAddSystemAbility_001, TestSize.Level1)
     int32_t DEVICE_USAGE_STATISTICS_SYS_ABILITY_ID = 1907;
     workSchedulerService_->groupObserver_ = nullptr;
     workSchedulerService_->OnAddSystemAbility(DEVICE_USAGE_STATISTICS_SYS_ABILITY_ID, deviceId);
-    EXPECT_TRUE(workSchedulerService_->groupObserver_ != nullptr);
+    EXPECT_NE(workSchedulerService_->groupObserver_.GetRefPtr(), nullptr);
     workSchedulerService_->OnRemoveSystemAbility(DEVICE_USAGE_STATISTICS_SYS_ABILITY_ID, deviceId);
-    EXPECT_TRUE(workSchedulerService_->groupObserver_ == nullptr);
-
+    EXPECT_EQ(workSchedulerService_->groupObserver_.GetRefPtr(), nullptr);
+#ifdef DEVICE_STANDBY_ENABLE
     workSchedulerService_->standbyStateObserver_ = nullptr;
     workSchedulerService_->OnAddSystemAbility(DEVICE_STANDBY_SERVICE_SYSTEM_ABILITY_ID, deviceId);
-    EXPECT_TRUE(workSchedulerService_->standbyStateObserver_ != nullptr);
+    EXPECT_NE(workSchedulerService_->standbyStateObserver_.GetRefPtr(), nullptr);
     workSchedulerService_->OnRemoveSystemAbility(DEVICE_STANDBY_SERVICE_SYSTEM_ABILITY_ID, deviceId);
-    EXPECT_TRUE(workSchedulerService_->standbyStateObserver_ == nullptr);
+    EXPECT_EQ(workSchedulerService_->standbyStateObserver_.GetRefPtr(), nullptr);
+#endif
 }
 
 /**
@@ -2557,6 +2572,59 @@ HWTEST_F(WorkSchedulerServiceTest, CheckPerformanceSensitiveCondition_005, TestS
 }
 
 /**
+ * @tc.name: ClearDeepIdleExtraConditions_001
+ * @tc.desc: Test ClearDeepIdleExtraConditions erases extra conditions in deep idle.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WorkSchedulerServiceTest, ClearDeepIdleExtraConditions_001, TestSize.Level1)
+{
+    WorkInfo workInfo;
+    workInfo.SetWorkId(20006);
+    workInfo.SetElement("com.test.deepidle", "DeepIdleAbility");
+    workInfo.RequestDeepIdle(true);
+    workInfo.RequestChargerType(true, WorkCondition::Charger::CHARGING_PLUGGED_AC);
+    workInfo.RequestBatteryLevel(50);
+    workInfo.RequestBatteryStatus(WorkCondition::BatteryStatus::BATTERY_STATUS_LOW_OR_OKAY);
+    workInfo.SetDeepIdleTime(1000);
+
+    workInfo.ClearDeepIdleExtraConditions();
+
+    EXPECT_EQ(workInfo.GetDeepIdle(), WorkCondition::DeepIdle::DEEP_IDLE_IN);
+    EXPECT_EQ(workInfo.GetDeepIdleTime(), 0);
+    const auto &conditions = workInfo.GetConditionMapRef();
+    EXPECT_EQ(conditions.count(WorkCondition::Type::CHARGER), 0);
+    EXPECT_EQ(conditions.count(WorkCondition::Type::BATTERY_LEVEL), 0);
+    EXPECT_EQ(conditions.count(WorkCondition::Type::BATTERY_STATUS), 0);
+    EXPECT_EQ(conditions.count(WorkCondition::Type::DEEP_IDLE), 1);
+}
+
+/**
+ * @tc.name: ClearDeepIdleExtraConditions_002
+ * @tc.desc: Test ClearDeepIdleExtraConditions keeps conditions when not in deep idle.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WorkSchedulerServiceTest, ClearDeepIdleExtraConditions_002, TestSize.Level1)
+{
+    WorkInfo workInfo;
+    workInfo.SetWorkId(20007);
+    workInfo.SetElement("com.test.deepidle", "DeepIdleAbility");
+    workInfo.RequestDeepIdle(false);
+    workInfo.RequestChargerType(true, WorkCondition::Charger::CHARGING_PLUGGED_AC);
+    workInfo.RequestBatteryLevel(50);
+    workInfo.RequestBatteryStatus(WorkCondition::BatteryStatus::BATTERY_STATUS_LOW_OR_OKAY);
+    workInfo.SetDeepIdleTime(1000);
+
+    workInfo.ClearDeepIdleExtraConditions();
+
+    EXPECT_EQ(workInfo.GetDeepIdle(), WorkCondition::DeepIdle::DEEP_IDLE_OUT);
+    EXPECT_EQ(workInfo.GetDeepIdleTime(), 1000);
+    const auto &conditions = workInfo.GetConditionMapRef();
+    EXPECT_EQ(conditions.count(WorkCondition::Type::CHARGER), 1);
+    EXPECT_EQ(conditions.count(WorkCondition::Type::BATTERY_LEVEL), 1);
+    EXPECT_EQ(conditions.count(WorkCondition::Type::BATTERY_STATUS), 1);
+}
+
+/**
  * @tc.name: OnStop_001
  * @tc.desc: Test WorkSchedulerService OnStop resets service state.
  * @tc.type: FUNC
@@ -2974,7 +3042,11 @@ HWTEST_F(WorkSchedulerServiceTest, DumpParamSet_005, TestSize.Level1)
     std::string value = "10000";
     std::string result;
     service->DumpParamSet(key, value, result);
+#ifdef CAR_PLATFORM
+    EXPECT_EQ(result.empty(), true);
+#else
     EXPECT_EQ(result, "Set deep idle screen off time success.");
+#endif
 }
 
 /**
@@ -3706,5 +3778,106 @@ HWTEST_F(WorkSchedulerServiceTest, CheckExtensionInfos_002, TestSize.Level1)
     bool ret = WorkSchedUtils::CheckExtensionInfos("com.test", "", 100);
     EXPECT_FALSE(ret);
 }
+
+#ifdef CAR_PLATFORM
+/**
+ * @tc.name: ReportDeepIdleWorkStart_ReportsStartPayload
+ * @tc.desc: Test ReportDeepIdleWorkStart reports a HAP deep idle start with the expected payload.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WorkSchedulerServiceTest, ReportDeepIdleWorkStart_ReportsStartPayload, TestSize.Level1)
+{
+    TestStub::ResetReportData();
+    auto workInfo = std::make_shared<WorkInfo>();
+    workInfo->SetWorkId(6001);
+    workInfo->SetElement("com.test.deepidle", "DeepIdleAbility");
+    workInfo->RefreshUid(20001);
+    workInfo->RequestDeepIdle(true);
+
+    workSchedulerService_->ReportDeepIdleWorkStart(workInfo);
+
+    EXPECT_EQ(TestStub::GetReportDataCallCount(), 1);
+    EXPECT_EQ(TestStub::GetReportDataResType(), ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_TASK);
+    EXPECT_EQ(TestStub::GetReportDataValue(), 0);
+    auto payload = nlohmann::json::parse(TestStub::GetReportDataPayload());
+    EXPECT_EQ(payload.size(), 3);
+    EXPECT_EQ(payload["workId"].get<std::string>(), "6001");
+    EXPECT_EQ(payload["uid"].get<std::string>(), "20001");
+    EXPECT_EQ(payload["isSA"].get<std::string>(), "false");
+}
+
+/**
+ * @tc.name: ReportDeepIdleWorkStart_SaWork_ReportsIsSATrue
+ * @tc.desc: Test ReportDeepIdleWorkStart marks SA works with isSA true.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WorkSchedulerServiceTest, ReportDeepIdleWorkStart_SaWork_ReportsIsSATrue, TestSize.Level1)
+{
+    TestStub::ResetReportData();
+    auto workInfo = std::make_shared<WorkInfo>();
+    workInfo->SetWorkId(6002);
+    workInfo->SetElement("com.test.deepidlesa", "DeepIdleSaAbility");
+    workInfo->RefreshUid(20002);
+    workInfo->saId_ = 100;
+    workInfo->RequestDeepIdle(true);
+
+    workSchedulerService_->ReportDeepIdleWorkStart(workInfo);
+
+    EXPECT_EQ(TestStub::GetReportDataCallCount(), 1);
+    auto payload = nlohmann::json::parse(TestStub::GetReportDataPayload());
+    EXPECT_EQ(payload["uid"].get<std::string>(), "20002");
+    EXPECT_EQ(payload["isSA"].get<std::string>(), "true");
+}
+
+/**
+ * @tc.name: ReportDeepIdleWorkStop_ReportsStopPayload
+ * @tc.desc: Test ReportDeepIdleWorkStop reports the stop value and workId/isSA payload.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WorkSchedulerServiceTest, ReportDeepIdleWorkStop_ReportsStopPayload, TestSize.Level1)
+{
+    TestStub::ResetReportData();
+    auto workInfo = std::make_shared<WorkInfo>();
+    workInfo->SetWorkId(6003);
+    workInfo->SetElement("com.test.deepidle", "DeepIdleAbility");
+    workInfo->RefreshUid(20003);
+    workInfo->RequestDeepIdle(true);
+
+    workSchedulerService_->ReportDeepIdleWorkStop(workInfo);
+
+    EXPECT_EQ(TestStub::GetReportDataCallCount(), 1);
+    EXPECT_EQ(TestStub::GetReportDataResType(), ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_TASK);
+    EXPECT_EQ(TestStub::GetReportDataValue(), 1);
+    auto payload = nlohmann::json::parse(TestStub::GetReportDataPayload());
+    EXPECT_EQ(payload.size(), 3);
+    EXPECT_EQ(payload["workId"].get<std::string>(), "6003");
+    EXPECT_EQ(payload["uid"].get<std::string>(), "20003");
+    EXPECT_EQ(payload["isSA"].get<std::string>(), "false");
+}
+
+/**
+ * @tc.name: ReportDeepIdleWorkStart_WhenWorkInfoIsNull_DoesNotReport
+ * @tc.desc: Test ReportDeepIdleWorkStart skips reporting when workInfo is null.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WorkSchedulerServiceTest, ReportDeepIdleWorkStart_WhenWorkInfoIsNull_DoesNotReport, TestSize.Level1)
+{
+    TestStub::ResetReportData();
+    workSchedulerService_->ReportDeepIdleWorkStart(nullptr);
+    EXPECT_EQ(TestStub::GetReportDataCallCount(), 0);
+}
+
+/**
+ * @tc.name: ReportDeepIdleWorkStop_WhenWorkInfoIsNull_DoesNotReport
+ * @tc.desc: Test ReportDeepIdleWorkStop skips reporting when workInfo is null.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WorkSchedulerServiceTest, ReportDeepIdleWorkStop_WhenWorkInfoIsNull_DoesNotReport, TestSize.Level1)
+{
+    TestStub::ResetReportData();
+    workSchedulerService_->ReportDeepIdleWorkStop(nullptr);
+    EXPECT_EQ(TestStub::GetReportDataCallCount(), 0);
+}
+#endif // CAR_PLATFORM
 }
 }

@@ -215,7 +215,7 @@ void ScreenListener::StartTimer()
             continue;
         }
         entry.second.timerId_ = timerId;
-        WS_HILOGI("timer start, res is %{public}d, timerId %{public}" PRIu64, res, timerId);
+        WS_HILOGD("timer start, res is %{public}d, timerId %{public}" PRIu64, res, timerId);
     }
 }
 

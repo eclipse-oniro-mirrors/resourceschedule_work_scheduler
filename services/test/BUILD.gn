@@ -50,7 +50,7 @@ ohos_unittest("WorkScheduleServiceTest") {
     "src/conditions/condition_checker_test.cpp",
     "src/conditions/group_listener_test.cpp",
     "src/conditions/network_listener_test.cpp",
-    "src/conditions/screen_listener_test.cpp",
+    "src/conditions/res_auto_idle_listener_test.cpp",
     "src/conditions/storage_listener_test.cpp",
     "src/conditions/timer_listener_test.cpp",
     "src/event_publisher_test.cpp",
@@ -76,8 +76,14 @@ ohos_unittest("WorkScheduleServiceTest") {
     "src/work_sched_plugin_mgr_test.cpp",
     "src/workschedulerservice_test.cpp",
     "src/sa_work_intf_manager_test.cpp",
+    "src/report_data_in_process_stub.cpp",
     "src/zidl/work_scheduler_proxy_test.cpp",
   ]
+  if (target_platform != "car") {
+    sources += [
+      "src/conditions/screen_listener_test.cpp",
+    ]
+  }
 
   deps = [
     "${worksched_frameworks_path}:workschedclient",
@@ -146,6 +152,7 @@ ohos_unittest("WorkScheduleServiceTest") {
   }
   if (target_platform == "car") {
     defines += [ "CAR_PLATFORM" ]
+    external_deps += [ "resource_schedule_service:ressched_client" ]
   }
 }
 

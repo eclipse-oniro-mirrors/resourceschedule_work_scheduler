@@ -449,9 +449,16 @@ HWTEST_F(WorkQueueManagerTest, SetIdleTime_001, TestSize.Level1)
     auto mockListener = std::make_shared<MockConditionListener>();
     workQueueManager_->listenerMap_.emplace(WorkCondition::Type::DEEP_IDLE, mockListener);
     workQueueManager_->SetIdleTime(30000);
+#ifdef CAR_PLATFORM
+    // Car deep idle is event driven, so idle time is ignored without restarting the listener.
+    EXPECT_EQ(g_deepIdleScreenOffTimeMin.load(), originalIdleTime);
+    EXPECT_EQ(mockListener->stopCount_, 0);
+    EXPECT_EQ(mockListener->startCount_, 0);
+#else
     EXPECT_EQ(g_deepIdleScreenOffTimeMin.load(), 30000);
     EXPECT_EQ(mockListener->stopCount_, 1);
     EXPECT_EQ(mockListener->startCount_, 1);
+#endif
     workQueueManager_->listenerMap_.erase(WorkCondition::Type::DEEP_IDLE);
     g_deepIdleScreenOffTimeMin.store(originalIdleTime);
 }
@@ -467,7 +474,12 @@ HWTEST_F(WorkQueueManagerTest, SetIdleTime_002, TestSize.Level1)
     int32_t originalIdleTime = g_deepIdleScreenOffTimeMin.load();
     workQueueManager_->listenerMap_.clear();
     workQueueManager_->SetIdleTime(60000);
+#ifdef CAR_PLATFORM
+    // Car deep idle is event driven, so the configured idle time is not stored.
+    EXPECT_EQ(g_deepIdleScreenOffTimeMin.load(), originalIdleTime);
+#else
     EXPECT_EQ(g_deepIdleScreenOffTimeMin.load(), 60000);
+#endif
     g_deepIdleScreenOffTimeMin.store(originalIdleTime);
 }
 

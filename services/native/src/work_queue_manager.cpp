@@ -332,6 +332,10 @@ void WorkQueueManager::SetMinIntervalByDump(int64_t interval)
 
 void WorkQueueManager::SetIdleTime(int32_t idleTime)
 {
+#ifdef CAR_PLATFORM
+    WS_HILOGI("car deep idle is event driven, ignore idle time:%{public}d", idleTime);
+    return;
+#endif
     g_deepIdleScreenOffTimeMin.store(idleTime);
     std::lock_guard<ffrt::mutex> lock(mutex_);
     auto screenListener = listenerMap_.find(WorkCondition::Type::DEEP_IDLE);

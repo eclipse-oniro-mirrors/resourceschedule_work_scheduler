@@ -304,6 +304,20 @@ public:
      * @return success or fail.
      */
     int32_t StopDeepIdleWorks();
+#ifdef CAR_PLATFORM
+    /**
+     * @brief Report deep idle work start to res_sched.
+     *
+     * @param workInfo work info.
+     */
+    void ReportDeepIdleWorkStart(const std::shared_ptr<WorkInfo>& workInfo);
+    /**
+     * @brief Report deep idle work stop to res_sched.
+     *
+     * @param workInfo work info.
+     */
+    void ReportDeepIdleWorkStop(const std::shared_ptr<WorkInfo>& workInfo);
+#endif
     /**
      * @brief load SA.
      * @return success or fail.

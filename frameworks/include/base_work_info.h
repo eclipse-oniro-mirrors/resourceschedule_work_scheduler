@@ -56,6 +56,7 @@ public:
     void RequestBaseTimeAndCycle(time_t baseTime, int32_t cycle);
     void RequestBaseTime(time_t baseTime);
     void RequestDeepIdle(bool deepIdle);
+    void ClearDeepIdleExtraConditions();
 
     WorkCondition::Network GetNetworkType() const;
     WorkCondition::Charger GetChargerType() const;

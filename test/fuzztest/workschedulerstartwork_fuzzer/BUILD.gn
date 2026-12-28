@@ -109,6 +109,7 @@ ohos_fuzztest("WorkSchedulerStartWorkFuzzTest") {
   }
   if (target_platform == "car") {
     defines += [ "CAR_PLATFORM" ]
+    external_deps += [ "resource_schedule_service:ressched_client" ]
   }
 }
 

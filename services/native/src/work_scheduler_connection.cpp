@@ -76,6 +76,11 @@ void WorkSchedulerConnection::OnAbilityConnectDone(
         return;
     }
     proxy->OnWorkStart(*workInfo_);
+#ifdef CAR_PLATFORM
+    if (workInfo_->GetDeepIdle() == WorkCondition::DeepIdle::DEEP_IDLE_IN) {
+        service->ReportDeepIdleWorkStart(workInfo_);
+    }
+#endif
     WS_HILOGI("On ability connectDone, workId = %{public}d.", workInfo_->GetWorkId());
     isConnected_.store(true);
     // 调试命令拉起的其他任务重置debugTask_
@@ -97,6 +102,12 @@ void WorkSchedulerConnection::OnAbilityDisconnectDone(const AppExecFwk::ElementN
         return;
     }
     std::string workId = WorkStatus::MakeWorkId(workInfo_->GetWorkId(), workInfo_->GetUid());
+#ifdef CAR_PLATFORM
+    if (workInfo_->GetDeepIdle() == WorkCondition::DeepIdle::DEEP_IDLE_IN &&
+        !stopReportDone_.exchange(true)) {
+        service->ReportDeepIdleWorkStop(workInfo_);
+    }
+#endif
     service->StopCloudConfigWork(workId, workInfo_);
 }
 

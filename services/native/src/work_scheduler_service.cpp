@@ -84,6 +84,9 @@
 #include "background_loader/background_loader_mgr.h"
 #include "want.h"
 #include "work_guard_thread.h"
+#ifdef CAR_PLATFORM
+#include "conditions/res_auto_idle_listener.h"
+#endif
 
 extern "C" void ReportDataInProcess(uint32_t resType, int64_t value, const nlohmann::json& payload);
 
@@ -633,7 +636,9 @@ void WorkSchedulerService::WorkQueueManagerInit(const std::shared_ptr<AppExecFwk
     auto storageListener = make_shared<StorageListener>(workQueueManager_);
     auto timerListener = make_shared<TimerListener>(workQueueManager_, runner);
     auto groupListener = make_shared<GroupListener>(workQueueManager_, runner);
+#ifndef CAR_PLATFORM
     auto screenListener = make_shared<ScreenListener>(workQueueManager_, shared_from_this());
+#endif
 
     workQueueManager_->AddListener(WorkCondition::Type::NETWORK, networkListener);
 #ifdef POWERMGR_BATTERY_MANAGER_ENABLE
@@ -644,7 +649,12 @@ void WorkSchedulerService::WorkQueueManagerInit(const std::shared_ptr<AppExecFwk
     workQueueManager_->AddListener(WorkCondition::Type::STORAGE, storageListener);
     workQueueManager_->AddListener(WorkCondition::Type::TIMER, timerListener);
     workQueueManager_->AddListener(WorkCondition::Type::GROUP, groupListener);
+#ifdef CAR_PLATFORM
+    auto resAutoIdleListener = make_shared<ResAutoIdleListener>(workQueueManager_, shared_from_this());
+    workQueueManager_->AddListener(WorkCondition::Type::DEEP_IDLE, resAutoIdleListener);
+#else
     workQueueManager_->AddListener(WorkCondition::Type::DEEP_IDLE, screenListener);
+#endif
 
 #ifdef DEVICE_USAGE_STATISTICS_ENABLE
     GroupObserverInit();
@@ -796,11 +806,16 @@ bool WorkSchedulerService::CheckPerformanceSensitiveCondition(WorkInfo& workInfo
     if (!workInfo.IsPerformanceSensitive()) {
         return true;
     }
-    if (workInfo.GetDeepIdle() != WorkCondition::DeepIdle::DEEP_IDLE_IN ||
-        workInfo.GetChargerType() >= WorkCondition::Charger::CHARGING_UNPLUGGED) {
-        WS_HILOGE("isPerformanceSensitive requires isDeepIdle and isCharging to be true.");
+    if (workInfo.GetDeepIdle() != WorkCondition::DeepIdle::DEEP_IDLE_IN) {
+        WS_HILOGE("isPerformanceSensitive requires isDeepIdle to be true.");
         return false;
     }
+#ifndef CAR_PLATFORM
+    if (workInfo.GetChargerType() >= WorkCondition::Charger::CHARGING_UNPLUGGED) {
+        WS_HILOGE("isPerformanceSensitive requires isCharging to be true.");
+        return false;
+    }
+#endif
     uint32_t timeInterval = workInfo.GetTimeInterval();
     if (timeInterval > 0 && timeInterval < ONE_DAY_MS) {
         WS_HILOGE("isPerformanceSensitive repeat work, repeatCycleTime must be >= 24h.");
@@ -830,6 +845,9 @@ int32_t WorkSchedulerService::StartWorkInner(const WorkInfo& workInfo, int32_t u
         WS_HILOGE("check workInfo failed, bundleName inconsistency.");
         return E_CHECK_WORKINFO_FAILED;
     }
+#ifdef CAR_PLATFORM
+    workInfo_.ClearDeepIdleExtraConditions();
+#endif
     if (!CheckCondition(workInfo_)) {
         return E_REPEAT_CYCLE_TIME_ERR;
     }
@@ -867,6 +885,9 @@ void WorkSchedulerService::AddWorkInner(WorkInfo& workInfo)
 {
     WS_HILOGD("come in");
     if (workInfo.GetUid() > 0) {
+#ifdef CAR_PLATFORM
+        workInfo.ClearDeepIdleExtraConditions();
+#endif
         if (!CheckPerformanceSensitiveCondition(workInfo)) {
             WS_HILOGE("check performance sensitive condition failed.");
             return;
@@ -1268,7 +1289,9 @@ void WorkSchedulerService::DumpUsage(std::string &result)
         .append("    -thermalLevel (number): set the thermal level.\n")
         .append("    -ext (args): dump ext info.\n")
         .append("    -high_perf_duration (number): set high perf duration, unit ms, max 600000.\n")
+#ifndef CAR_PLATFORM
         .append("    -idle_time (number): set deep idle screen off time, unit ms, default 1860000.\n")
+#endif
         .append("    -group (uid) (group): set app group, group: 10|20|30|40|50|60.\n")
         .append("    -b (bundleName) (abilityName): run backgroundloader task for App.\n");
     DumpCommonUsage(result);
@@ -1466,8 +1489,10 @@ void WorkSchedulerService::DumpParamSet(std::string &key, std::string &value, st
     } else if (key == "-high_perf_duration") {
         DumpSetHighPerfDuration(value, result);
     } else if (key == "-idle_time") {
+#ifndef CAR_PLATFORM
         workQueueManager_->SetIdleTime(std::atoi(value.c_str()));
         result.append("Set deep idle screen off time success.");
+#endif
     } else {
         result.append("Error params.");
     }
@@ -1789,6 +1814,36 @@ int32_t WorkSchedulerService::StopDeepIdleWorks()
     }
     return ERR_OK;
 }
+
+#ifdef CAR_PLATFORM
+void WorkSchedulerService::ReportDeepIdleWorkStart(const std::shared_ptr<WorkInfo>& workInfo)
+{
+    if (workInfo == nullptr) {
+        return;
+    }
+    nlohmann::json payload;
+    payload["workId"] = std::to_string(workInfo->GetWorkId());
+    payload["uid"] = std::to_string(workInfo->GetUid());
+    payload["isSA"] = workInfo->IsSA() ? "true" : "false";
+    ReportDataInProcess(ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_TASK,
+        ResourceSchedule::ResType::DeepIdleTaskStatus::DEEP_IDLE_TASK_START, payload);
+    WS_HILOGD("report deepIdleWork start to strategy.");
+}
+
+void WorkSchedulerService::ReportDeepIdleWorkStop(const std::shared_ptr<WorkInfo>& workInfo)
+{
+    if (workInfo == nullptr) {
+        return;
+    }
+    nlohmann::json payload;
+    payload["workId"] = std::to_string(workInfo->GetWorkId());
+    payload["uid"] = std::to_string(workInfo->GetUid());
+    payload["isSA"] = workInfo->IsSA() ? "true" : "false";
+    ReportDataInProcess(ResourceSchedule::ResType::RES_TYPE_DEEP_IDLE_TASK,
+        ResourceSchedule::ResType::DeepIdleTaskStatus::DEEP_IDLE_TASK_STOP, payload);
+    WS_HILOGD("report deepIdleWork stop to strategy.");
+}
+#endif
 
 int32_t WorkSchedulerService::SetWorkSchedulerConfig(const std::string &configData, int32_t sourceType)
 {

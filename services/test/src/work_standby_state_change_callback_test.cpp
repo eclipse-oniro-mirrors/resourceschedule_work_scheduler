@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#ifdef DEVICE_STANDBY_ENABLE
 #include <functional>
 #include <gtest/gtest.h>
 #include "gmock/gmock.h"
@@ -144,3 +145,4 @@ HWTEST_F(WorkStandbyStateChangeCallbackTest, OnAllowListChanged_001, TestSize.Le
 }
 }
 }
+#endif // DEVICE_STANDBY_ENABLE

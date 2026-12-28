@@ -484,6 +484,11 @@ void WorkPolicyManager::RealStartSA(std::shared_ptr<WorkStatus> topWork)
     if (ret) {
         WS_HILOGI("startSA %{public}d workId:%{public}s success",
             topWork->workInfo_->GetSaId(), topWork->workId_.c_str());
+#ifdef CAR_PLATFORM
+        if (topWork->workInfo_->GetDeepIdle() == WorkCondition::DeepIdle::DEEP_IDLE_IN) {
+            wss->ReportDeepIdleWorkStart(topWork->workInfo_);
+        }
+#endif
         topWork->UpdateUidLastTimeMap();
         if (!topWork->IsRepeating()) {
             topWork->MarkStatus(WorkStatus::Status::REMOVED);
@@ -540,6 +545,13 @@ void WorkPolicyManager::UpdateWatchdogTime(const std::shared_ptr<WorkSchedulerSe
         SetWatchdogTime(WATCHDOG_TIME);
         return;
     }
+#ifdef CAR_PLATFORM
+    if (topWork->workInfo_->GetDeepIdle() == WorkCondition::DeepIdle::DEEP_IDLE_IN) {
+        WS_HILOGD("car deep idle work, update watchdog time:%{public}d", WATCHDOG_TIME);
+        SetWatchdogTime(WATCHDOG_TIME);
+        return;
+    }
+#endif
     if (topWork->workInfo_->GetDeepIdle() == WorkCondition::DeepIdle::DEEP_IDLE_IN
         && topWork->workInfo_->GetChargerType() != WorkCondition::Charger::CHARGING_UNKNOWN
         && topWork->workInfo_->GetChargerType() != WorkCondition::Charger::CHARGING_UNPLUGGED) {
