@@ -83,7 +83,7 @@ std::shared_ptr<AppExecFwk::EventRunner> CreateEventRunner()
 class ResAutoIdleListenerTest : public testing::Test {
 public:
     static void SetUpTestCase();
-    static void TearDownTestCase() {}
+    static void TearDownTestCase();
     void SetUp();
     void TearDown();
 
@@ -104,6 +104,18 @@ void ResAutoIdleListenerTest::SetUpTestCase()
     service_->handler_ = handler_;
     workQueueManager_ = std::make_shared<WorkQueueManager>(service_);
     service_->workQueueManager_ = workQueueManager_;
+}
+
+void ResAutoIdleListenerTest::TearDownTestCase()
+{
+    if (service_ != nullptr) {
+        service_->handler_.reset();
+        service_->eventRunner_.reset();
+        service_->workQueueManager_.reset();
+    }
+    handler_.reset();
+    workQueueManager_.reset();
+    service_.reset();
 }
 
 void ResAutoIdleListenerTest::SetUp()

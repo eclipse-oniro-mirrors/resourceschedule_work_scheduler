@@ -1061,7 +1061,11 @@ HWTEST_F(WorkPolicyManagerTest, UpdateWatchdogTime_001, TestSize.Level1)
     std::shared_ptr<WorkSchedulerService> workSchedulerService = std::make_shared<WorkSchedulerService>();
     workPolicyManager_ = std::make_shared<WorkPolicyManager>(workSchedulerService);
     workPolicyManager_->UpdateWatchdogTime(workSchedulerService, topWork);
+#ifdef CAR_PLATFORM
+    EXPECT_EQ(workPolicyManager_->GetWatchdogTime(), WATCHDOG_TIME);
+#else
     EXPECT_EQ(workPolicyManager_->GetWatchdogTime(), LONG_WATCHDOG_TIME);
+#endif
 }
 
 /**

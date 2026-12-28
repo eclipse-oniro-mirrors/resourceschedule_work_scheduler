@@ -26,6 +26,9 @@
 #include "work_info.h"
 #include "work_sched_utils.h"
 #include "work_sched_constants.h"
+#ifdef POWERMGR_BATTERY_MANAGER_ENABLE
+#include "battery_srv_client.h"
+#endif
 #include "time_service_client.h"
 #include "frequency_info.h"
 #include "parameters.h"
@@ -1423,7 +1426,14 @@ HWTEST_F(WorkStatusTest, OnConditionChanged_005, TestSize.Level1)
 HWTEST_F(WorkStatusTest, IsChargingState_001, TestSize.Level1)
 {
     bool isChargingState = workStatus_->IsChargingState();
-    EXPECT_TRUE(isChargingState);
+#ifdef POWERMGR_BATTERY_MANAGER_ENABLE
+    auto pluggedType = PowerMgr::BatterySrvClient::GetInstance().GetPluggedType();
+    bool expected = pluggedType != PowerMgr::BatteryPluggedType::PLUGGED_TYPE_NONE &&
+        pluggedType != PowerMgr::BatteryPluggedType::PLUGGED_TYPE_BUTT;
+    EXPECT_EQ(isChargingState, expected);
+#else
+    EXPECT_FALSE(isChargingState);
+#endif
 }
 
 /**
