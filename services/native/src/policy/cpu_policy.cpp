@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024-2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2024-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -42,8 +42,9 @@ CpuPolicy::~CpuPolicy()
 
 int32_t CpuPolicy::GetCpuUsage()
 {
-    if (workPolicyManager_ != nullptr) {
-        int32_t dumpSetCpu = workPolicyManager_->GetDumpSetCpuUsage();
+    auto workPolicyManager = workPolicyManager_.lock();
+    if (workPolicyManager != nullptr) {
+        int32_t dumpSetCpu = workPolicyManager->GetDumpSetCpuUsage();
         if (0 < dumpSetCpu && dumpSetCpu <= CPU_UPPER_LIMIT) {
             WS_HILOGI("dump set cpu: %{public}d", dumpSetCpu);
             return dumpSetCpu;

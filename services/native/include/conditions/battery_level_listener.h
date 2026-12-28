@@ -27,7 +27,8 @@
 namespace OHOS {
 namespace WorkScheduler {
 class WorkQueueManager;
-class BatteryLevelListener : public IConditionListener {
+class BatteryLevelListener : public IConditionListener,
+                             public std::enable_shared_from_this<BatteryLevelListener> {
 public:
     explicit BatteryLevelListener(std::shared_ptr<WorkQueueManager> workQueueManager,
         std::shared_ptr<WorkSchedulerService> service);
@@ -62,7 +63,7 @@ private:
 class BatteryLevelEventSubscriber : public EventFwk::CommonEventSubscriber {
 public:
     BatteryLevelEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
-        BatteryLevelListener &listener);
+        std::weak_ptr<BatteryLevelListener> listener);
     ~BatteryLevelEventSubscriber() override = default;
     /**
      * @brief The OnReceiveEvent callback.
@@ -71,7 +72,7 @@ public:
      */
     void OnReceiveEvent(const EventFwk::CommonEventData &data) override;
 private:
-    BatteryLevelListener &listener_;
+    std::weak_ptr<BatteryLevelListener> listener_;
     int32_t capacity_ = -1;
 };
 } // namespace WorkScheduler

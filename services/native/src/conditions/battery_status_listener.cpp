@@ -24,27 +24,34 @@
 namespace OHOS {
 namespace WorkScheduler {
 BatteryStatusEventSubscriber::BatteryStatusEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
-    BatteryStatusListener &listener) : EventFwk::CommonEventSubscriber(subscribeInfo), listener_(listener) {}
+    std::weak_ptr<BatteryStatusListener> listener)
+    : EventFwk::CommonEventSubscriber(subscribeInfo), listener_(listener) {}
 
 void BatteryStatusEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &data)
 {
+    auto listener = listener_.lock();
+    if (listener == nullptr) {
+        WS_HILOGE("listener is nullptr");
+        return;
+    }
     const std::string action = data.GetWant().GetAction();
     WS_HILOGD("OnReceiveEvent get action: %{public}s", action.c_str());
 
     if (action == EventFwk::CommonEventSupport::COMMON_EVENT_BATTERY_LOW) {
         WS_HILOGI("Condition changed: BATTERY_STATUS_LOW");
-        listener_.OnConditionChanged(WorkCondition::Type::BATTERY_STATUS,
+        listener->OnConditionChanged(WorkCondition::Type::BATTERY_STATUS,
             std::make_shared<DetectorValue>(WorkCondition::BATTERY_STATUS_LOW, 0, 0, std::string()));
     } else if (action == EventFwk::CommonEventSupport::COMMON_EVENT_BATTERY_OKAY) {
         WS_HILOGI("Condition changed: BATTERY_STATUS_OKAY");
-        listener_.OnConditionChanged(WorkCondition::Type::BATTERY_STATUS,
+        listener->OnConditionChanged(WorkCondition::Type::BATTERY_STATUS,
             std::make_shared<DetectorValue>(WorkCondition::BATTERY_STATUS_OKAY, 0, 0, std::string()));
     } else {
         WS_HILOGI("OnReceiveEvent action is invalid");
     }
 }
 
-std::shared_ptr<EventFwk::CommonEventSubscriber> CreateBatteryEventSubscriber(BatteryStatusListener &listener)
+std::shared_ptr<EventFwk::CommonEventSubscriber> CreateBatteryEventSubscriber(
+    std::weak_ptr<BatteryStatusListener> listener)
 {
     EventFwk::MatchingSkills skill = EventFwk::MatchingSkills();
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_BATTERY_LOW);
@@ -69,7 +76,7 @@ bool BatteryStatusListener::Start()
         return true;
     }
     WS_HILOGD("Battery status listener start.");
-    this->commonEventSubscriber = CreateBatteryEventSubscriber(*this);
+    this->commonEventSubscriber = CreateBatteryEventSubscriber(weak_from_this());
     return EventFwk::CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);
 }
 

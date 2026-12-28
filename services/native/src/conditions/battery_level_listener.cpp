@@ -28,10 +28,16 @@
 namespace OHOS {
 namespace WorkScheduler {
 BatteryLevelEventSubscriber::BatteryLevelEventSubscriber(const EventFwk::CommonEventSubscribeInfo &subscribeInfo,
-    BatteryLevelListener &listener) : EventFwk::CommonEventSubscriber(subscribeInfo), listener_(listener) {}
+    std::weak_ptr<BatteryLevelListener> listener)
+    : EventFwk::CommonEventSubscriber(subscribeInfo), listener_(listener) {}
 
 void BatteryLevelEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData &data)
 {
+    auto listener = listener_.lock();
+    if (listener == nullptr) {
+        WS_HILOGE("listener is nullptr");
+        return;
+    }
     const std::string action = data.GetWant().GetAction();
 
     WS_HILOGD("OnReceiveEvent get action: %{public}s", action.c_str());
@@ -44,14 +50,15 @@ void BatteryLevelEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData
         }
         capacity_ = capacity;
         WS_HILOGD("capacity: %{public}d", capacity);
-        listener_.OnConditionChanged(WorkCondition::Type::BATTERY_LEVEL,
+        listener->OnConditionChanged(WorkCondition::Type::BATTERY_LEVEL,
             std::make_shared<DetectorValue>(capacity, 0, 0, std::string()));
     } else {
         WS_HILOGI("action is invalid");
     }
 }
 
-std::shared_ptr<EventFwk::CommonEventSubscriber> CreateBatteryEventSubscriber(BatteryLevelListener &listener)
+std::shared_ptr<EventFwk::CommonEventSubscriber> CreateBatteryEventSubscriber(
+    std::weak_ptr<BatteryLevelListener> listener)
 {
     EventFwk::MatchingSkills skill = EventFwk::MatchingSkills();
     skill.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_BATTERY_CHANGED);
@@ -77,7 +84,7 @@ bool BatteryLevelListener::Start()
         return true;
     }
     WS_HILOGD("Battery level listener start.");
-    this->commonEventSubscriber = CreateBatteryEventSubscriber(*this);
+    this->commonEventSubscriber = CreateBatteryEventSubscriber(weak_from_this());
     return EventFwk::CommonEventManager::SubscribeCommonEvent(this->commonEventSubscriber);
 }
 

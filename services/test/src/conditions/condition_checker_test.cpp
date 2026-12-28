@@ -42,7 +42,7 @@ namespace WorkScheduler {
 class ConditionCheckerTest : public testing::Test {
 public:
     static void SetUpTestCase();
-    static void TearDownTestCase() {}
+    static void TearDownTestCase();
     void SetUp();
     void TearDown() {}
     static std::shared_ptr<WorkSchedulerService> service_;
@@ -55,6 +55,14 @@ std::shared_ptr<WorkQueueManager> ConditionCheckerTest::workQueueManager_ = null
 void ConditionCheckerTest::SetUpTestCase()
 {
     service_ = DelayedSingleton<WorkSchedulerService>::GetInstance();
+}
+
+void ConditionCheckerTest::TearDownTestCase()
+{
+    if (service_ != nullptr) {
+        service_->handler_.reset();
+        service_->eventRunner_.reset();
+    }
 }
 
 void ConditionCheckerTest::SetUp()

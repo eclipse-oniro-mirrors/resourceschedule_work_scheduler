@@ -48,7 +48,8 @@ std::shared_ptr<ResourceCallbackInfo> BackgroundTaskObserverPluginAdapter::Unmar
 void BackgroundTaskObserverPluginAdapter::OnEfficiencyResourcesStateChanged(
     int32_t stateType, const nlohmann::json& payload)
 {
-    if (!backgroundStateObserver_) {
+    auto backgroundStateObserver = std::atomic_load(&backgroundStateObserver_);
+    if (!backgroundStateObserver) {
         WS_HILOGE("backgroundStateObserver_ nullptr");
         return;
     }
@@ -61,16 +62,16 @@ void BackgroundTaskObserverPluginAdapter::OnEfficiencyResourcesStateChanged(
 
     switch (stateType) {
         case ResType::EfficiencyResourcesStatus::APP_EFFICIENCY_RESOURCES_APPLY:
-            backgroundStateObserver_->OnAppEfficiencyResourcesApply(resourceInfo);
+            backgroundStateObserver->OnAppEfficiencyResourcesApply(resourceInfo);
             break;
         case ResType::EfficiencyResourcesStatus::APP_EFFICIENCY_RESOURCES_RESET:
-            backgroundStateObserver_->OnAppEfficiencyResourcesReset(resourceInfo);
+            backgroundStateObserver->OnAppEfficiencyResourcesReset(resourceInfo);
             break;
         case ResType::EfficiencyResourcesStatus::PROC_EFFICIENCY_RESOURCES_APPLY:
-            backgroundStateObserver_->OnProcEfficiencyResourcesApply(resourceInfo);
+            backgroundStateObserver->OnProcEfficiencyResourcesApply(resourceInfo);
             break;
         case ResType::EfficiencyResourcesStatus::PROC_EFFICIENCY_RESOURCES_RESET:
-            backgroundStateObserver_->OnProcEfficiencyResourcesReset(resourceInfo);
+            backgroundStateObserver->OnProcEfficiencyResourcesReset(resourceInfo);
             break;
         default:
             WS_HILOGE("OnEfficiencyResourcesStateChanged failed, unknown stateType: %{public}d", stateType);
@@ -96,13 +97,13 @@ void BackgroundTaskObserverPluginAdapter::HandleCloudConfigUpdateEvent(int32_t s
 
 void BackgroundTaskObserverPluginAdapter::Init()
 {
-    if (backgroundStateObserver_ != nullptr) {
+    if (std::atomic_load(&backgroundStateObserver_) != nullptr) {
         WS_HILOGE("BackgroundTaskObserverPluginAdapter has been initialized");
         return;
     }
 
-    backgroundStateObserver_ = std::make_shared<WorkScheduler::SchedulerBgTaskSubscriber>();
-    if (!backgroundStateObserver_) {
+    std::atomic_store(&backgroundStateObserver_, std::make_shared<WorkScheduler::SchedulerBgTaskSubscriber>());
+    if (!std::atomic_load(&backgroundStateObserver_)) {
         WS_HILOGE("malloc backgroundStateObserver_ failed");
         return;
     }
@@ -111,7 +112,7 @@ void BackgroundTaskObserverPluginAdapter::Init()
 
 void BackgroundTaskObserverPluginAdapter::UnInit()
 {
-    backgroundStateObserver_ = nullptr;
+    std::atomic_store(&backgroundStateObserver_, std::shared_ptr<WorkScheduler::SchedulerBgTaskSubscriber>(nullptr));
     WS_HILOGD("BackgroundTaskObserverPluginAdapter uninit");
 }
 }  // namespace WorkScheduler

@@ -31,6 +31,7 @@ IMPLEMENT_SINGLE_INSTANCE(WorkSchedPluginMgr);
 
 void WorkSchedPluginMgr::Init()
 {
+    std::lock_guard<ffrt::mutex> lock(lifecycleMutex_);
     if (pluginEnable_.load()) {
         WS_HILOGI("init WorkSchedPluginMgr repeatedly");
         return;
@@ -66,6 +67,7 @@ void WorkSchedPluginMgr::Init()
 
 void WorkSchedPluginMgr::Disable()
 {
+    std::lock_guard<ffrt::mutex> lock(lifecycleMutex_);
     BackgroundTaskObserverPluginAdapter::GetInstance().UnInit();
     PluginMgr::GetInstance().UnSubscribeResource(std::string(LIB_NAME),
         ResType::RES_TYPE_EFFICIENCY_RESOURCES_STATE_CHANGED);

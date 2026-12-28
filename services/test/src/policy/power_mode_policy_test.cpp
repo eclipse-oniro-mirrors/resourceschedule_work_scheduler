@@ -50,7 +50,6 @@ std::shared_ptr<WorkPolicyManager> PowerModePolicyTest::workPolicyManager_ = nul
 void PowerModePolicyTest::SetUpTestCase()
 {
     std::shared_ptr<WorkSchedulerService> workSchedulerService_ = std::make_shared<WorkSchedulerService>();
-    workSchedulerService_->Start();
     workPolicyManager_ = std::make_shared<WorkPolicyManager>(workSchedulerService_);
     powerModePolicy_ = std::make_shared<PowerModePolicy>(workPolicyManager_);
 }

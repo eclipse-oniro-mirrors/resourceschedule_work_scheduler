@@ -87,15 +87,16 @@ HWTEST_F(WorkPolicyManagerTest, RealStartWork_001, TestSize.Level1)
     EXPECT_FALSE(topWork->IsRunning());
 }
 
-static std::shared_ptr<WorkPolicyManager> CreateTestPolicyManager(std::shared_ptr<WorkEventHandler>& handler)
+static std::shared_ptr<WorkPolicyManager> CreateTestPolicyManager(std::shared_ptr<WorkEventHandler>& handler,
+    std::shared_ptr<WorkSchedulerService>& service)
 {
-    auto workSchedulerService = std::make_shared<WorkSchedulerService>();
+    service = std::make_shared<WorkSchedulerService>();
     auto runner = AppExecFwk::EventRunner::Create("test_checkworktorun", AppExecFwk::ThreadMode::FFRT);
-    workSchedulerService->eventRunner_ = runner;
-    workSchedulerService->workQueueManager_ = std::make_shared<WorkQueueManager>(workSchedulerService);
-    handler = std::make_shared<WorkEventHandler>(runner, workSchedulerService);
-    workSchedulerService->handler_ = handler;
-    auto workPolicyManager = std::make_shared<WorkPolicyManager>(workSchedulerService);
+    service->eventRunner_ = runner;
+    service->workQueueManager_ = std::make_shared<WorkQueueManager>(service);
+    handler = std::make_shared<WorkEventHandler>(runner, service);
+    service->handler_ = handler;
+    auto workPolicyManager = std::make_shared<WorkPolicyManager>(service);
     workPolicyManager->handler_ = handler;
     workPolicyManager->workConnManager_ = std::make_shared<WorkConnManager>();
     return workPolicyManager;
@@ -127,7 +128,8 @@ static void FillRunningQueueToMax(std::shared_ptr<WorkPolicyManager>& manager, i
 HWTEST_F(WorkPolicyManagerTest, CheckWorkToRun_001, TestSize.Level1)
 {
     std::shared_ptr<WorkEventHandler> handler;
-    auto workPolicyManager = CreateTestPolicyManager(handler);
+    std::shared_ptr<WorkSchedulerService> service;
+    auto workPolicyManager = CreateTestPolicyManager(handler, service);
     const uint32_t retriggerMsg = static_cast<uint32_t>(WorkEventHandler::RETRIGGER_MSG);
     constexpr int32_t runningUid = 70401;
     FillRunningQueueToMax(workPolicyManager, runningUid);
@@ -1290,8 +1292,13 @@ HWTEST_F(WorkPolicyManagerTest, GetAllRunningWorkStatus_001, TestSize.Level1)
  */
 HWTEST_F(WorkPolicyManagerTest, CleanOrphanWork_001, TestSize.Level1)
 {
-    workPolicyManager_->uidQueueMap_.clear();
+    std::shared_ptr<WorkSchedulerService> workSchedulerService = std::make_shared<WorkSchedulerService>();
+    workSchedulerService->workQueueManager_ = std::make_shared<WorkQueueManager>(workSchedulerService);
+    workPolicyManager_ = std::make_shared<WorkPolicyManager>(workSchedulerService);
+    workSchedulerService->workPolicyManager_ = workPolicyManager_;
     workPolicyManager_->workConnManager_ = std::make_shared<MockWorkConnManager>();
+    workPolicyManager_->uidQueueMap_.clear();
+    workPolicyManager_->watchdogIdMap_.clear();
     WorkInfo workinfo;
     workinfo.SetWorkId(10000);
     workinfo.RequestDeepIdle(true);
@@ -1316,8 +1323,13 @@ HWTEST_F(WorkPolicyManagerTest, CleanOrphanWork_001, TestSize.Level1)
  */
 HWTEST_F(WorkPolicyManagerTest, CleanOrphanWork_002, TestSize.Level1)
 {
-    workPolicyManager_->uidQueueMap_.clear();
+    std::shared_ptr<WorkSchedulerService> workSchedulerService = std::make_shared<WorkSchedulerService>();
+    workSchedulerService->workQueueManager_ = std::make_shared<WorkQueueManager>(workSchedulerService);
+    workPolicyManager_ = std::make_shared<WorkPolicyManager>(workSchedulerService);
+    workSchedulerService->workPolicyManager_ = workPolicyManager_;
     workPolicyManager_->workConnManager_ = std::make_shared<MockWorkConnManager>();
+    workPolicyManager_->uidQueueMap_.clear();
+    workPolicyManager_->watchdogIdMap_.clear();
     WorkInfo workinfo;
     workinfo.SetWorkId(10000);
     workinfo.RequestRepeatCycle(1200000);

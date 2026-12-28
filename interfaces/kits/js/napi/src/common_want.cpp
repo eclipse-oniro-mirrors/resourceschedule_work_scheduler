@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -156,9 +156,9 @@ bool InnerWrapWantParamsString(
     }
 
     std::string natValue = AAFwk::String::Unbox(ao);
-    napi_value jsValue;
-    napi_create_string_utf8(env, natValue.c_str(), NAPI_AUTO_LENGTH, &jsValue);
-    if (jsValue == nullptr) {
+    napi_value jsValue = nullptr;
+    napi_status status = napi_create_string_utf8(env, natValue.c_str(), NAPI_AUTO_LENGTH, &jsValue);
+    if (status != napi_ok || jsValue == nullptr) {
         return false;
     }
 
@@ -176,9 +176,9 @@ bool InnerWrapWantParamsBool(
     }
 
     bool natValue = AAFwk::Boolean::Unbox(bo);
-    napi_value jsValue;
-    napi_get_boolean(env, natValue, &jsValue);
-    if (jsValue == nullptr) {
+    napi_value jsValue = nullptr;
+    napi_status status = napi_get_boolean(env, natValue, &jsValue);
+    if (status != napi_ok || jsValue == nullptr) {
         return false;
     }
 
@@ -196,9 +196,9 @@ bool InnerWrapWantParamsInt(
     }
 
     int natValue = AAFwk::Integer::Unbox(ao);
-    napi_value jsValue;
-    napi_create_int32(env, natValue, &jsValue);
-    if (jsValue == nullptr) {
+    napi_value jsValue = nullptr;
+    napi_status status = napi_create_int32(env, natValue, &jsValue);
+    if (status != napi_ok || jsValue == nullptr) {
         return false;
     }
 
@@ -216,9 +216,9 @@ bool InnerWrapWantParamsDouble(
     }
 
     double natValue = AAFwk::Double::Unbox(ao);
-    napi_value jsValue;
-    napi_create_double(env, natValue, &jsValue);
-    if (jsValue == nullptr) {
+    napi_value jsValue = nullptr;
+    napi_status status = napi_create_double(env, natValue, &jsValue);
+    if (status != napi_ok || jsValue == nullptr) {
         return false;
     }
 
