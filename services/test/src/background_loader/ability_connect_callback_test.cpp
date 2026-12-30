@@ -21,6 +21,21 @@
 using namespace testing::ext;
 namespace OHOS {
 namespace WorkScheduler {
+namespace {
+
+void FlushBizQueue()
+{
+    auto& mgr = BackgroundLoaderMgr::GetInstance();
+    if (mgr.bizQueue_ == nullptr) {
+        return;
+    }
+    std::promise<void> promise;
+    auto future = promise.get_future();
+    mgr.bizQueue_->submit([&promise]() { promise.set_value(); });
+    future.wait();
+}
+}
+
 class AbilityConnectCallbackTest : public testing::Test {
 public:
     void SetUp() override
@@ -30,10 +45,8 @@ public:
     void TearDown() override
     {
         auto& mgr = BackgroundLoaderMgr::GetInstance();
-        {
-            std::lock_guard<ffrt::mutex> lock(mgr.abilityMapLock_);
-            mgr.abilityMap_.clear();
-        }
+        FlushBizQueue();
+        mgr.abilityMap_.clear();
         {
             std::lock_guard<ffrt::mutex> lock(mgr.taskLock_);
             mgr.taskMap_.clear();
@@ -43,7 +56,6 @@ public:
     void ClearAbilityMap()
     {
         auto& mgr = BackgroundLoaderMgr::GetInstance();
-        std::lock_guard<ffrt::mutex> lock(mgr.abilityMapLock_);
         mgr.abilityMap_.clear();
     }
 
@@ -88,6 +100,7 @@ HWTEST_F(AbilityConnectCallbackTest, OnAbilityDisconnectDone_001, TestSize.Level
     AbilityConnectCallback callback(bundleName, "TestAbility", 0, 1001);
     AppExecFwk::ElementName element;
     callback.OnAbilityDisconnectDone(element, 0);
+    FlushBizQueue();
     EXPECT_EQ(mgr.abilityMap_.count("com.test.bundle_0"), 0);
 }
 
@@ -123,6 +136,7 @@ HWTEST_F(AbilityConnectCallbackTest, OnAbilityConnectDone_ValidRemote_001, TestS
     element.SetAbilityName("TestAbility");
     sptr<IRemoteObject> remoteObject = new AbilityConnectCallback("com.test.bundle", "TestAbility", 0, 9001);
     callback.OnAbilityConnectDone(element, remoteObject, 0);
+    FlushBizQueue();
 
     EXPECT_EQ(mgr.GetRemoteObjectLocked("com.test.bundle", "TestAbility", 0).GetRefPtr(), cached.GetRefPtr());
 }
@@ -142,6 +156,7 @@ HWTEST_F(AbilityConnectCallbackTest, OnAbilityDisconnectDone_NoEntry_001, TestSi
     AbilityConnectCallback callback("com.nobody", "TestAbility", 0, 1001);
     AppExecFwk::ElementName element;
     callback.OnAbilityDisconnectDone(element, 0);
+    FlushBizQueue();
 
     EXPECT_EQ(mgr.abilityMap_.count("com.other.bundle_0"), 1);
 }
@@ -161,7 +176,7 @@ HWTEST_F(AbilityConnectCallbackTest, OnAbilityDisconnectDone_NonZeroResultCode_0
     AbilityConnectCallback callback("com.test.bundle", "TestAbility", 0, 1001);
     AppExecFwk::ElementName element;
     callback.OnAbilityDisconnectDone(element, 7);
-
+    FlushBizQueue();
     EXPECT_EQ(mgr.abilityMap_.count("com.test.bundle_0"), 0);
 }
 } // namespace WorkScheduler

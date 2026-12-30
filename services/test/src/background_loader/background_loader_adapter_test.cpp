@@ -14,6 +14,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <future>
 #include "background_loader/background_loader_adapter.h"
 #include "background_loader/background_loader_mgr.h"
 #include "res_data.h"
@@ -28,9 +29,25 @@ namespace {
 constexpr int32_t SEED_UID = 1001;
 const std::string SEED_BUNDLE = "com.seed.bundle";
 
+void FlushBizQueue()
+{
+    auto& mgr = BackgroundLoaderMgr::GetInstance();
+    if (mgr.bizQueue_ == nullptr) {
+        return;
+    }
+    std::promise<void> promise;
+    auto future = promise.get_future();
+    mgr.bizQueue_->submit([&promise]() { promise.set_value(); });
+    future.wait();
+}
+
 void SeedState()
 {
     auto& mgr = BackgroundLoaderMgr::GetInstance();
+    if (mgr.bizQueue_ == nullptr) {
+        mgr.bizQueue_ = std::make_unique<ffrt::queue>("background_loader_biz_queue",
+            ffrt::queue_attr().qos(ffrt::qos_default));
+    }
     mgr.isReady_.store(false);
     {
         std::lock_guard<ffrt::mutex> lock(mgr.taskLock_);
@@ -63,7 +80,10 @@ public:
     {
         SeedState();
     }
-    void TearDown() override {}
+    void TearDown() override
+    {
+        FlushBizQueue();
+    }
 };
 
 /**
@@ -266,6 +286,7 @@ HWTEST_F(BackgroundLoaderAdapterTest, DispatchResource_TransientTask_Effective_0
     auto data = std::make_shared<ResData>(ResType::RES_TYPE_TRANSIENT_TASK,
         static_cast<int64_t>(ResType::TransientTaskStatus::TRANSIENT_TASK_START), payload);
     BackgroundLoaderAdapter::GetInstance().DispatchResource(data);
+    FlushBizQueue();
 
     EXPECT_TRUE(mgr.taskMap_.at(2002).hasShortTask_);
     EXPECT_EQ(mgr.taskMap_.at(2002).status_, TaskStatus::NOT_STARTED);
@@ -308,6 +329,7 @@ HWTEST_F(BackgroundLoaderAdapterTest, DispatchResource_ContinuousTask_Effective_
     auto data = std::make_shared<ResData>(ResType::RES_TYPE_CONTINUOUS_TASK,
         static_cast<int64_t>(ResType::ContinuousTaskStatus::CONTINUOUS_TASK_START), payload);
     BackgroundLoaderAdapter::GetInstance().DispatchResource(data);
+    FlushBizQueue();
 
     EXPECT_TRUE(mgr.taskMap_.at(2002).hasLongTask_);
     EXPECT_EQ(mgr.taskMap_.at(2002).status_, TaskStatus::NOT_STARTED);

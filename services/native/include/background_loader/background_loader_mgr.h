@@ -15,6 +15,8 @@
 #ifndef FOUNDATION_RESOURCESCHEDULE_WORKSCHEDULER_BACKGROUND_LOADER_MGR_H
 #define FOUNDATION_RESOURCESCHEDULE_WORKSCHEDULER_BACKGROUND_LOADER_MGR_H
 
+#include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -42,6 +44,8 @@ namespace WorkScheduler {
 namespace {
 static constexpr int32_t BACKGROUND_LOADER_TIMEOUT_US = 30000000;
 static constexpr int32_t BACKGROUND_LOADER_TIMEOUT_COUNT = 3;
+// bizQueue 同步等待超时：保护 binder/IPC 线程，避免头部任务阻塞导致队列排队拖死调用方
+static constexpr int32_t BIZ_SYNC_WAIT_TIMEOUT_US = 5000000; // 5s
 }
 
 enum class TaskStatus : int32_t {
@@ -76,7 +80,7 @@ struct TaskInfo {
 
 enum class BlockListReason : int32_t {
     TIMEOUT = 0,  // 预取任务超时次数达到上限
-    HAS_CAMERA_BG_PERM = 1,  // 拥有 CEMERA_BACKGROUND 权限
+    HAS_CAMERA_BG_PERM = 1,  // 拥有 CAMERA_BACKGROUND 权限
     HAS_MIC_BG_PERM = 2,  // 拥有 MICROPHONE_BACKGROUND 权限
     HAS_LOCATION_BG_PERM = 3,  // 拥有 LOCATION_IN_BACKGROUND 权限
     AUDIO_RENDER = 4,  // 音频播放
@@ -116,6 +120,25 @@ public:
     ErrCode GetTaskInfoWithCheck(int32_t taskId, BackgroundLoaderTaskInfo& taskInfo);
 
 private:
+    // 对外public业务入口的实际逻辑串行投递到 bizQueue_ 执行，消除跨线程竟态。
+    void SubmitBizSyncVoid(std::function<void()> func);
+    ErrCode SubmitBizSyncErrCode(std::function<ErrCode()> func);
+    void HandleBackgroundLoaderTaskInner(const nlohmann::json& payload);
+    void HandleAbilityConnectDoneInner(const std::string &bundleName, const std::string& abilityName,
+        int32_t appIndex, int32_t uid, const sptr<IRemoteObject>& remoteObject);
+    void HandleAbilityDisonnectDoneInner(const std::string &bundleName, int32_t appIndex);
+    void HandleAppInstallUninstallInner(int64_t value, const nlohmann::json& payload);
+    void HandleAppStateChangeEventInner(int64_t value, const nlohmann::json &payload);
+    void HandleAppAudioRenderStateChangeEventInner(int64_t value, const nlohmann::json &payload);
+    void HandleAppAudioCaptureStateChangeEventInner(int64_t value, const nlohmann::json &payload);
+    void HandleAppTorchStateEventInner(int64_t value, const nlohmann::json &payload);
+    void HandleTransientTaskEventInner(int64_t value, const nlohmann::json &payload);
+    void HandleContinuousTaskEventInner(int64_t value, const nlohmann::json &payload);
+    void HandleProcessDiedEventInner(int64_t value, const nlohmann::json &payload);
+    ErrCode RegisterTaskWithCheckInner(const BackgroundLoaderTaskInfo& taskInfo, int32_t uid, uint32_t tokenID);
+    ErrCode UnregisterTaskWithCheckInner(const BackgroundLoaderTaskInfo& taskInfo, int32_t uid);
+    ErrCode FinishTaskWithCheckInner(const BackgroundLoaderTaskInfo& taskInfo, int32_t uid);
+    ErrCode GetTaskInfoWithCheckInner(int32_t taskId, int32_t uid, BackgroundLoaderTaskInfo& taskInfo);
     bool ConnectCachedAbility(const std::string &bundleName, const std::string &abilityName,
         int32_t appIndex, int32_t uid);
     bool ConnectNewAbility(const AAFwk::Want &want, const sptr<AAFwk::IAbilityConnection> &connect,
@@ -137,7 +160,7 @@ private:
     ErrCode HandleExistingTask(const BackgroundLoaderTaskInfo& taskInfo,
         const std::string &bundleName, int32_t uid, TaskInfo &taskInfoCopy);
     ErrCode RegisterNewTask(const BackgroundLoaderTaskInfo& taskInfo,
-        const std::string &bundleName, int32_t appIndex, int32_t uid);
+        const std::string &bundleName, int32_t appIndex, int32_t uid, uint32_t tokenID);
     bool VerifyAbilityName(const std::string& bundleName, const std::string& abilityName, int32_t uid);
     bool GetAppIndexAndBundleNameByUid(int32_t uid, int32_t& appIndex, std::string& bundleName);
     bool HasPerceivableSensitivePermission(uint32_t tokenID);
@@ -196,17 +219,15 @@ private:
     std::atomic<bool> isReady_ {false};
     ffrt::mutex taskLock_;
     std::unordered_map<int32_t, TaskInfo> taskMap_;
-    ffrt::mutex abilityMapLock_;
     std::unordered_map<std::string, sptr<IRemoteObject>> abilityMap_;
     ffrt::mutex blockListLock_;
     std::unordered_set<std::string> blockLists_;
-    std::unique_ptr<ffrt::queue> ffrtQueue_ {nullptr};
-    ffrt::mutex timeoutTaskLock_;
+    std::unique_ptr<ffrt::queue> bizQueue_ {nullptr};
     std::unordered_map<int32_t, ffrt::task_handle> timeoutTaskMap_;
-    ffrt::mutex delayFinishLock_;
     std::unordered_map<int32_t, ffrt::task_handle> delayFinishTaskMap_;
     int32_t maxTimeoutCount_ = BACKGROUND_LOADER_TIMEOUT_COUNT;
     int32_t backgroundLoaderTimeoutUs_ = BACKGROUND_LOADER_TIMEOUT_US;
+    int32_t bizSyncWaitTimeoutUs_ = BIZ_SYNC_WAIT_TIMEOUT_US;
     BackgroundLoaderDatabase database_;
     std::unique_ptr<ffrt::queue> dbQueue_ {nullptr};
     ffrt::task_handle retryReportHandle_ {nullptr};

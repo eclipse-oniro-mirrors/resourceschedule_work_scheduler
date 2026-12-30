@@ -2522,7 +2522,8 @@ void WorkSchedulerService::DumpBackgroundLoader(const std::string& bundleName,
     payload["abilityName"] = abilityName;
     payload["appIndex"] = "0";
     BackgroundLoaderMgr::GetInstance().HandleBackgroundLoaderTask(payload);
-    result.append("dump background loader success.");
+    result.append("background loader task submitted asynchronously; "
+                  "actual result is logged via hilog/hisysevent.");
 }
 
 void WorkSchedulerService::DumpAppGroup(const std::string& uidStr, const std::string& groupStr, std::string& result)
