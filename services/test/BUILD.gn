@@ -76,7 +76,6 @@ ohos_unittest("WorkScheduleServiceTest") {
     "src/work_sched_plugin_mgr_test.cpp",
     "src/workschedulerservice_test.cpp",
     "src/sa_work_intf_manager_test.cpp",
-    "src/report_data_in_process_stub.cpp",
     "src/zidl/work_scheduler_proxy_test.cpp",
   ]
   if (target_platform == "car") {
